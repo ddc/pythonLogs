@@ -13,6 +13,7 @@ from pythonlogs.core.log_utils import (
     get_stream_handler,
     gzip_file_with_sufix,
     remove_old_logs,
+    value_or_default,
     write_stderr,
 )
 from pythonlogs.core.memory_utils import register_logger_weakref
@@ -21,7 +22,7 @@ from pythonlogs.core.thread_safety import auto_thread_safe
 
 
 @auto_thread_safe(["init"])
-class SizeRotatingLog(RotatingLogMixin):
+class SizeLogger(RotatingLogMixin):
     """Size-based rotating logger with context manager support for automatic resource cleanup."""
 
     def __init__(
@@ -39,20 +40,20 @@ class SizeRotatingLog(RotatingLogMixin):
         showlocation: bool | None = None,
     ):
         _settings = get_log_settings()
-        self.level = get_level(level or _settings.level)
-        self.appname = name or _settings.appname
-        self.directory = directory or _settings.directory
-        self.filenames = filenames or (_settings.filename,)
-        self.maxmbytes = maxmbytes or _settings.max_file_size_mb
-        self.daystokeep = daystokeep or _settings.days_to_keep
-        self.encoding = encoding or _settings.encoding
-        self.datefmt = datefmt or _settings.date_format
-        self.timezone = timezone or _settings.timezone
-        self.streamhandler = streamhandler or _settings.stream_handler
-        self.showlocation = showlocation or _settings.show_location
+        self.level = get_level(value_or_default(level, _settings.level))
+        self.appname = value_or_default(name, _settings.appname)
+        self.directory = value_or_default(directory, _settings.directory)
+        self.filenames = value_or_default(filenames, (_settings.filename,))
+        self.maxmbytes = value_or_default(maxmbytes, _settings.max_file_size_mb)
+        self.daystokeep = value_or_default(daystokeep, _settings.days_to_keep)
+        self.encoding = value_or_default(encoding, _settings.encoding)
+        self.datefmt = value_or_default(datefmt, _settings.date_format)
+        self.timezone = value_or_default(timezone, _settings.timezone)
+        self.streamhandler = value_or_default(streamhandler, _settings.stream_handler)
+        self.showlocation = value_or_default(showlocation, _settings.show_location)
         self.logger = None
 
-    def init(self):
+    def init(self) -> logging.Logger:
         check_filename_instance(self.filenames)
         check_directory_permissions(self.directory)
 
@@ -67,7 +68,7 @@ class SizeRotatingLog(RotatingLogMixin):
                 filename=log_file_path,
                 mode="a",
                 maxBytes=self.maxmbytes * MB_TO_BYTES,
-                backupCount=self.daystokeep,
+                backupCount=max(self.daystokeep, 1),
                 encoding=self.encoding,
                 delay=False,
                 errors=None,
@@ -82,7 +83,6 @@ class SizeRotatingLog(RotatingLogMixin):
             logger.addHandler(stream_hdlr)
 
         self.logger = logger
-        # Register weak reference for memory tracking
         register_logger_weakref(logger)
         return logger
 
@@ -105,7 +105,6 @@ class GZipRotatorSize:
         pattern = re.compile(rf"{re.escape(source_filename)}_(\d+)\.log\.gz$")
         max_num = 0
         try:
-            # Use pathlib for better performance with large directories
             dir_path = Path(directory)
             for file_path in dir_path.iterdir():
                 if file_path.is_file():

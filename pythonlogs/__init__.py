@@ -1,13 +1,19 @@
+__lazy_modules__ = (
+    "pythonlogs.core.constants",
+    "pythonlogs.core.factory",
+    "pythonlogs.core.settings",
+)
+
 import logging
 from importlib.metadata import version
 from pythonlogs.core.constants import LogLevel, RotateWhen
-from pythonlogs.core.factory import BasicLog, SizeRotatingLog, TimedRotatingLog
+from pythonlogs.core.factory import BasicLogger, SizeLogger, TimedLogger
 from pythonlogs.core.settings import clear_settings_cache, get_log_settings
 
 __all__ = (
-    "BasicLog",
-    "SizeRotatingLog",
-    "TimedRotatingLog",
+    "BasicLogger",
+    "SizeLogger",
+    "TimedLogger",
     "LogLevel",
     "RotateWhen",
     "clear_settings_cache",

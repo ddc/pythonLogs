@@ -5,19 +5,16 @@ import os
 import pytest
 import sys
 
-# Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pythonlogs import (
-    BasicLog,
+    BasicLogger,
     LogLevel,
     RotateWhen,
-    SizeRotatingLog,
-    TimedRotatingLog,
+    SizeLogger,
+    TimedLogger,
 )
 from pythonlogs.core.factory import LoggerFactory, LoggerType, clear_logger_registry
-
-# Import Windows-safe utilities for test cleanup
 from tests.core.test_log_utils import (
     cleanup_all_loggers,
     windows_safe_temp_directory,
@@ -38,35 +35,33 @@ class TestLoggerFactoryWindows:
         clear_logger_registry()
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
-    def test_size_rotating_logger_creation_windows(self):
+    def test_size_logger_creation_windows(self):
         """Test size rotating logger creation using convenience function on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            size_logger = SizeRotatingLog(name="test_size_win", directory=temp_dir, maxmbytes=5)
+            size_logger = SizeLogger(name="test_size_win", directory=temp_dir, maxmbytes=5)
             assert size_logger.name == "test_size_win"
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
-    def test_timed_rotating_logger_creation_windows(self):
+    def test_timed_logger_creation_windows(self):
         """Test timed rotating logger creation on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            timed_logger = TimedRotatingLog(name="test_timed_win", directory=temp_dir, when="midnight")
+            timed_logger = TimedLogger(name="test_timed_win", directory=temp_dir, when="midnight")
             assert timed_logger.name == "test_timed_win"
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
     def test_logger_with_file_output_windows(self):
         """Test logger creation with actual file output on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            logger = SizeRotatingLog(name="file_test_win", directory=temp_dir, filenames=["test.log"], level="INFO")
+            logger = SizeLogger(name="file_test_win", directory=temp_dir, filenames=["test.log"], level="INFO")
 
-            # Test logging
             logger.info("Test message")
             logger.warning("Test warning")
 
-            # Verify logger is working
             assert logger.name == "file_test_win"
-            assert logger.level == 20  # INFO level
+            assert logger.level == 20
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
-    def test_factory_create_size_rotating_logger_windows(self):
+    def test_factory_create_size_logger_windows(self):
         """Test factory create_size_rotating_logger method on Windows."""
         with windows_safe_temp_directory() as temp_dir:
             logger = LoggerFactory.create_logger(
@@ -79,7 +74,7 @@ class TestLoggerFactoryWindows:
             assert logger.name == "size_factory_test_win"
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
-    def test_factory_create_timed_rotating_logger_windows(self):
+    def test_factory_create_timed_logger_windows(self):
         """Test factory create_timed_rotating_logger method on Windows."""
         with windows_safe_temp_directory() as temp_dir:
             logger = LoggerFactory.create_logger(
@@ -94,13 +89,11 @@ class TestLoggerFactoryWindows:
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
     def test_convenience_functions_comprehensive_windows(self):
         """Test all convenience functions with various parameters on Windows."""
-        # Test BasicLog
-        basic_log = BasicLog(name="conv_basic_win", level="DEBUG")
-        assert basic_log.name == "conv_basic_win"
+        basic_logger = BasicLogger(name="conv_basic_win", level="DEBUG")
+        assert basic_logger.name == "conv_basic_win"
 
-        # Test SizeRotatingLog
         with windows_safe_temp_directory() as temp_dir:
-            size_log = SizeRotatingLog(
+            size_log = SizeLogger(
                 name="conv_size_win",
                 directory=temp_dir,
                 filenames=["test1.log", "test2.log"],
@@ -109,8 +102,7 @@ class TestLoggerFactoryWindows:
             )
             assert size_log.name == "conv_size_win"
 
-            # Test TimedRotatingLog
-            timed_log = TimedRotatingLog(
+            timed_log = TimedLogger(
                 name="conv_timed_win",
                 directory=temp_dir,
                 when="midnight",
@@ -123,46 +115,40 @@ class TestLoggerFactoryWindows:
     def test_factory_pattern_match_case_coverage_windows(self):
         """Test all pattern match cases in factory create_logger on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            # Test BASIC case
             basic = LoggerFactory.create_logger(LoggerType.BASIC, name="match_basic_win")
             assert basic.name == "match_basic_win"
 
-            # Test SIZE_ROTATING case
             size = LoggerFactory.create_logger(LoggerType.SIZE_ROTATING, name="match_size_win", directory=temp_dir)
             assert size.name == "match_size_win"
 
-            # Test TIMED_ROTATING case
             timed = LoggerFactory.create_logger(LoggerType.TIMED_ROTATING, name="match_timed_win", directory=temp_dir)
             assert timed.name == "match_timed_win"
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
-    def test_file_based_size_rotating_logger_windows(self):
+    def test_file_based_size_logger_windows(self):
         """Test file-based size rotating logger example on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            logger = SizeRotatingLog(
+            logger = SizeLogger(
                 name="app_logger_win",
                 directory=temp_dir,
                 filenames=["app.log", "debug.log"],
                 maxmbytes=1,
-                # Small size for testing
                 daystokeep=7,
                 level=LogLevel.DEBUG,
-                streamhandler=False,  # No console output for test
+                streamhandler=False,
             )
 
-            # Generate some log messages
             for i in range(10):
                 logger.info(f"Log message {i}")
                 logger.error(f"Error message {i}")
 
-            # Verify logger is working
             assert logger.name == "app_logger_win"
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
     def test_time_based_rotating_logger_windows(self):
         """Test time-based rotating logger example on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            logger = TimedRotatingLog(
+            logger = TimedLogger(
                 name="scheduled_app_win",
                 directory=temp_dir,
                 filenames=["scheduled.log"],
@@ -175,14 +161,12 @@ class TestLoggerFactoryWindows:
             logger.error("Task encountered an error")
             logger.critical("Critical system failure")
 
-            # Verify logger is working
             assert logger.name == "scheduled_app_win"
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
     def test_production_like_multi_logger_setup_windows(self):
         """Test production-like setup with multiple loggers on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            # Application logger
             app_logger = LoggerFactory.create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="production_app_win",
@@ -196,7 +180,6 @@ class TestLoggerFactoryWindows:
                 timezone="UTC",
             )
 
-            # Error logger
             error_logger = LoggerFactory.create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="production_errors_win",
@@ -208,7 +191,6 @@ class TestLoggerFactoryWindows:
                 streamhandler=False,
             )
 
-            # Audit logger
             audit_logger = LoggerFactory.create_logger(
                 LoggerType.TIMED_ROTATING,
                 name="audit_log_win",
@@ -219,19 +201,16 @@ class TestLoggerFactoryWindows:
                 streamhandler=False,
             )
 
-            # Test logging to different loggers
             app_logger.info("Application started successfully")
             error_logger.error("Database connection failed")
             audit_logger.info("User login: admin")
 
-            # Verify all loggers are different instances
             assert app_logger.name != error_logger.name != audit_logger.name
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
     def test_logger_registry_in_production_scenario_windows(self):
         """Test logger registry usage in production scenario on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            # First module gets logger
             module1_logger = LoggerFactory.get_or_create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="shared_app_logger_win",
@@ -239,17 +218,14 @@ class TestLoggerFactoryWindows:
                 level=LogLevel.INFO,
             )
 
-            # The Second module gets the same logger (cached)
             module2_logger = LoggerFactory.get_or_create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="shared_app_logger_win",
-                directory=temp_dir,  # Must provide same params
+                directory=temp_dir,
             )
 
-            # Should be the same instance
             assert module1_logger is module2_logger
 
-            # Both modules can log
             module1_logger.info("Message from module 1")
             module2_logger.info("Message from module 2")
 
@@ -257,16 +233,14 @@ class TestLoggerFactoryWindows:
     def test_mixed_enum_string_usage_example_windows(self):
         """Test realistic mixed usage of enums and strings on Windows."""
         with windows_safe_temp_directory() as temp_dir:
-            # Configuration from environment (strings)
             config_level = "INFO"
             config_when = "midnight"
 
-            # Create logger with mix of config and enums
-            logger = TimedRotatingLog(
+            logger = TimedLogger(
                 name="config_driven_app_win",
                 directory=temp_dir,
-                level=config_level,  # String from config
-                when=RotateWhen.MIDNIGHT,  # Enum for type safety
+                level=config_level,
+                when=RotateWhen.MIDNIGHT,
                 streamhandler=True,
             )
 
@@ -292,7 +266,6 @@ class TestLoggerFactoryWindows:
                 showlocation=True,
             )
 
-            # Test all log levels
             logger.debug("Debug information")
             logger.info("Informational message")
             logger.warning("Warning message")
@@ -300,18 +273,16 @@ class TestLoggerFactoryWindows:
             logger.critical("Critical failure")
 
             assert logger.name == "custom_app_win"
-            assert logger.level == 10  # DEBUG level
+            assert logger.level == 10
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
     def test_convenience_functions_examples_windows(self):
         """Test all convenience functions with realistic scenarios on Windows."""
-        # Basic logger for console output
-        console_logger = BasicLog(name="console_win", level=LogLevel.WARNING)
+        console_logger = BasicLogger(name="console_win", level=LogLevel.WARNING)
         console_logger.warning("Console warning message")
 
-        # Size rotating for application logs
         with windows_safe_temp_directory() as temp_dir:
-            app_logger = SizeRotatingLog(
+            app_logger = SizeLogger(
                 name="application_win",
                 directory=temp_dir,
                 maxmbytes=5,
@@ -319,8 +290,7 @@ class TestLoggerFactoryWindows:
             )
             app_logger.info("Application log message")
 
-            # Timed rotating for audit logs
-            audit_logger = TimedRotatingLog(
+            audit_logger = TimedLogger(
                 name="audit_win",
                 directory=temp_dir,
                 when=RotateWhen.DAILY,
@@ -328,47 +298,37 @@ class TestLoggerFactoryWindows:
             )
             audit_logger.info("Audit log message")
 
-        # Verify all loggers have different names
         names = {console_logger.name, app_logger.name, audit_logger.name}
-        assert len(names) == 3  # All unique names
+        assert len(names) == 3
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific tests")
     def test_factory_lru_eviction_comprehensive_windows(self):
         """Test comprehensive LRU eviction scenarios on Windows with timing considerations."""
         import time
 
-        # Set a small limit for testing
         LoggerFactory.set_memory_limits(max_loggers=2, ttl_seconds=3600)
 
-        # Create loggers in specific order with deliberate delays to ensure timestamp ordering
         logger1 = LoggerFactory.get_or_create_logger(LoggerType.BASIC, name="lru1_win")
-        time.sleep(0.01)  # Small delay to ensure different timestamps
+        time.sleep(0.01)
 
         logger2 = LoggerFactory.get_or_create_logger(LoggerType.BASIC, name="lru2_win")
-        time.sleep(0.01)  # Small delay to ensure different timestamps
+        time.sleep(0.01)
 
-        # Access logger1 to update its timestamp
         logger1_again = LoggerFactory.get_or_create_logger(LoggerType.BASIC, name="lru1_win")
         assert logger1 is logger1_again
-        time.sleep(0.01)  # Small delay to ensure timestamp update
+        time.sleep(0.01)
 
-        # Create third logger - should evict logger2 (oldest)
         logger3 = LoggerFactory.get_or_create_logger(LoggerType.BASIC, name="lru3_win")
 
         registry = LoggerFactory.get_registered_loggers()
         assert len(registry) == 2
 
-        # On Windows, timing might be less precise, so let's be more flexible
-        # We know one of the first two loggers should be evicted
-        assert "lru3_win" in registry  # Newly created should always be there
+        assert "lru3_win" in registry
 
-        # Either lru1 or lru2 was evicted, but not both
         lru1_present = "lru1_win" in registry
         lru2_present = "lru2_win" in registry
-        assert lru1_present != lru2_present  # Exactly one should be present (XOR)
+        assert lru1_present != lru2_present
 
-        # Ideally, lru1 should be present (recently accessed) and lru2 should be evicted,
-        # But on Windows, we'll accept either outcome due to timing precision issues
         evicted_logger = "lru2_win" if lru1_present else "lru1_win"
         remaining_logger = "lru1_win" if lru1_present else "lru2_win"
 
@@ -379,7 +339,6 @@ class TestLoggerFactoryWindows:
     def test_windows_file_locking_resilience_factory(self):
         """Test that Windows file locking resilience works with factory-created loggers."""
         with windows_safe_temp_directory() as temp_dir:
-            # Create multiple loggers that write to the same directory
             logger1 = LoggerFactory.create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="resilience_test1_win",
@@ -398,12 +357,10 @@ class TestLoggerFactoryWindows:
                 level=LogLevel.INFO,
             )
 
-            # Log messages to both loggers
             for i in range(10):
                 logger1.info(f"Size rotating message {i}")
                 logger2.info(f"Timed rotating message {i}")
 
-            # Verify loggers are working
             assert logger1.name == "resilience_test1_win"
             assert logger2.name == "resilience_test2_win"
 

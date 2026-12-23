@@ -9,23 +9,22 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-# Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pythonlogs.size_rotating import GZipRotatorSize, SizeRotatingLog
+from pythonlogs.size import GZipRotatorSize, SizeLogger
 
 
-class TestSizeRotatingLog:
-    """Test cases for the SizeRotatingLog class."""
+class TestSizeLogger:
+    """Test cases for the SizeLogger class."""
 
     @pytest.mark.skipif(
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_initialization(self):
-        """Test SizeRotatingLog initialization with default settings."""
+    def test_size_logger_initialization(self):
+        """Test SizeLogger initialization with default settings."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(name="test_size", directory=temp_dir, level="INFO")
+            size_log = SizeLogger(name="test_size", directory=temp_dir, level="INFO")
             assert size_log.appname == "test_size"
             assert size_log.directory == temp_dir
             assert size_log.level == logging.INFO
@@ -34,10 +33,10 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_initialization_with_all_params(self):
-        """Test SizeRotatingLog initialization with all parameters."""
+    def test_size_logger_initialization_with_all_params(self):
+        """Test SizeLogger initialization with all parameters."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(
+            size_log = SizeLogger(
                 level="DEBUG",
                 name="test_comprehensive",
                 directory=temp_dir,
@@ -61,10 +60,10 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_init_method(self):
-        """Test the init method of SizeRotatingLog."""
+    def test_size_logger_init_method(self):
+        """Test the init method of SizeLogger."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(name="test_init", directory=temp_dir, filenames=["test.log"])
+            size_log = SizeLogger(name="test_init", directory=temp_dir, filenames=["test.log"])
             logger = size_log.init()
 
             assert isinstance(logger, logging.Logger)
@@ -75,10 +74,10 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_context_manager(self):
-        """Test SizeRotatingLog as context manager."""
+    def test_size_logger_context_manager(self):
+        """Test SizeLogger as context manager."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            with SizeRotatingLog(name="test_context", directory=temp_dir) as logger:
+            with SizeLogger(name="test_context", directory=temp_dir) as logger:
                 assert isinstance(logger, logging.Logger)
                 assert logger.name == "test_context"
                 logger.info("Test message in context")
@@ -87,16 +86,15 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_context_manager_cleanup(self):
+    def test_size_logger_context_manager_cleanup(self):
         """Test context manager cleanup functionality."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(name="test_cleanup", directory=temp_dir)
+            size_log = SizeLogger(name="test_cleanup", directory=temp_dir)
 
             with size_log as logger:
                 initial_handler_count = len(logger.handlers)
                 assert initial_handler_count > 0
 
-            # After context exit, handlers should be cleaned up
             final_handler_count = len(logger.handlers)
             assert final_handler_count == 0
 
@@ -104,17 +102,16 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_multiple_files(self):
-        """Test SizeRotatingLog with multiple log files."""
+    def test_size_logger_multiple_files(self):
+        """Test SizeLogger with multiple log files."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(
+            size_log = SizeLogger(
                 name="test_multiple",
                 directory=temp_dir,
                 filenames=["app.log", "error.log", "debug.log"],
             )
             logger = size_log.init()
 
-            # Should have handlers for each file (plus stream handler if enabled)
             file_handlers = [h for h in logger.handlers if isinstance(h, logging.handlers.RotatingFileHandler)]
             assert len(file_handlers) == 3
 
@@ -122,13 +119,12 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_with_stream_handler(self):
-        """Test SizeRotatingLog with stream handler enabled."""
+    def test_size_logger_with_stream_handler(self):
+        """Test SizeLogger with stream handler enabled."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(name="test_stream", directory=temp_dir, streamhandler=True)
+            size_log = SizeLogger(name="test_stream", directory=temp_dir, streamhandler=True)
             logger = size_log.init()
 
-            # Should have both file and stream handlers
             stream_handlers = [h for h in logger.handlers if isinstance(h, logging.StreamHandler)]
             file_handlers = [h for h in logger.handlers if isinstance(h, logging.handlers.RotatingFileHandler)]
 
@@ -139,34 +135,31 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_cleanup_logger_error_handling(self):
+    def test_size_logger_cleanup_logger_error_handling(self):
         """Test error handling in _cleanup_logger method."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(name="test_error_cleanup", directory=temp_dir)
+            size_log = SizeLogger(name="test_error_cleanup", directory=temp_dir)
             logger = size_log.init()
 
-            # Add a mock handler that will raise an error on close
             mock_handler = Mock()
             mock_handler.close.side_effect = OSError("Test error")
             logger.addHandler(mock_handler)
 
-            # Should handle the error gracefully
-            SizeRotatingLog.cleanup_logger(logger)
+            SizeLogger.cleanup_logger(logger)
 
-            # Mock handler should still be removed despite the error
             assert mock_handler not in logger.handlers
 
     @pytest.mark.skipif(
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_invalid_filenames(self):
-        """Test SizeRotatingLog with invalid filenames' parameter."""
+    def test_size_logger_invalid_filenames(self):
+        """Test SizeLogger with invalid filenames' parameter."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            size_log = SizeRotatingLog(
+            size_log = SizeLogger(
                 name="test_invalid",
                 directory=temp_dir,
-                filenames="invalid_string",  # Should be list or tuple
+                filenames="invalid_string",
             )
 
             with pytest.raises(TypeError, match="Unable to parse filenames"):
@@ -176,23 +169,20 @@ class TestSizeRotatingLog:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_actual_logging(self):
+    def test_size_logger_actual_logging(self):
         """Test actual logging functionality with file creation."""
         with tempfile.TemporaryDirectory() as temp_dir:
             log_file = "test_actual.log"
-            size_log = SizeRotatingLog(name="test_actual", directory=temp_dir, filenames=[log_file], level="INFO")
+            size_log = SizeLogger(name="test_actual", directory=temp_dir, filenames=[log_file], level="INFO")
             logger = size_log.init()
 
-            # Log some messages
             logger.info("Test info message")
             logger.warning("Test warning message")
             logger.error("Test error message")
 
-            # Check that log file was created
             log_path = Path(temp_dir) / log_file
             assert log_path.exists()
 
-            # Check log content
             log_content = log_path.read_text()
             assert "Test info message" in log_content
             assert "Test warning message" in log_content
@@ -222,14 +212,11 @@ class TestGZipRotatorSize:
         with tempfile.TemporaryDirectory() as temp_dir:
             rotator = GZipRotatorSize(temp_dir, 7)
 
-            # Create empty source file
             source_file = Path(temp_dir) / "empty.log"
             source_file.touch()
 
-            # Should not process empty files
             rotator(str(source_file), "dest.log")
 
-            # Source file should still exist (not processed)
             assert source_file.exists()
 
     @pytest.mark.skipif(
@@ -241,17 +228,13 @@ class TestGZipRotatorSize:
         with tempfile.TemporaryDirectory() as temp_dir:
             rotator = GZipRotatorSize(temp_dir, 7)
 
-            # Create source file with content
             source_file = Path(temp_dir) / "content.log"
             source_file.write_text("Test log content\nMore content\n")
 
-            # Process the file
             rotator(str(source_file), "dest.log")
 
-            # Source file should be processed (removed)
             assert not source_file.exists()
 
-            # Should have created a gzipped file
             gz_files = list(Path(temp_dir).glob("*.gz"))
             assert len(gz_files) > 0
 
@@ -262,13 +245,11 @@ class TestGZipRotatorSize:
     def test_gzip_rotator_size_get_new_file_number(self):
         """Test _get_new_file_number method."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            # Create some existing numbered log files
             (Path(temp_dir) / "test_1.log.gz").touch()
             (Path(temp_dir) / "test_3.log.gz").touch()
             (Path(temp_dir) / "test_5.log.gz").touch()
-            (Path(temp_dir) / "other_2.log.gz").touch()  # Different filename
+            (Path(temp_dir) / "other_2.log.gz").touch()
 
-            # Should return 6 (max + 1 for "test" files)
             new_number = GZipRotatorSize._get_new_file_number(temp_dir, "test")
             assert new_number == 6
 
@@ -289,7 +270,6 @@ class TestGZipRotatorSize:
     def test_gzip_rotator_size_get_new_file_number_with_special_chars(self):
         """Test _get_new_file_number with special characters in filename."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            # Create files with special characters that need escaping
             filename = "test-app[special]"
             (Path(temp_dir) / f"{filename}_1.log.gz").touch()
             (Path(temp_dir) / f"{filename}_2.log.gz").touch()
@@ -299,10 +279,8 @@ class TestGZipRotatorSize:
 
     def test_gzip_rotator_size_error_handling(self):
         """Test GZipRotatorSize error handling for directory access."""
-        # Test with non-existent directory
         rotator = GZipRotatorSize("/non/existent/directory", 7)
 
-        # Should handle OSError gracefully and return 1
         new_number = GZipRotatorSize._get_new_file_number("/non/existent/directory", "test")
         assert new_number == 1
 
@@ -315,14 +293,12 @@ class TestGZipRotatorSize:
         with tempfile.TemporaryDirectory() as temp_dir:
             rotator = GZipRotatorSize(temp_dir, 7)
 
-            # Call with non-existent source file
             rotator("/non/existent/file.log", "dest.log")
 
-            # Should not crash and not create any files
             gz_files = list(Path(temp_dir).glob("*.gz"))
             assert len(gz_files) == 0
 
-    @patch("pythonlogs.size_rotating.remove_old_logs")
+    @patch("pythonlogs.size.remove_old_logs")
     @pytest.mark.skipif(
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
@@ -332,13 +308,11 @@ class TestGZipRotatorSize:
         with tempfile.TemporaryDirectory() as temp_dir:
             rotator = GZipRotatorSize(temp_dir, 7)
 
-            # Create source file with content
             source_file = Path(temp_dir) / "test.log"
             source_file.write_text("Test content")
 
             rotator(str(source_file), "dest.log")
 
-            # Should have called remove_old_logs
             mock_remove_old_logs.assert_called_once_with(temp_dir, 7)
 
     @pytest.mark.skipif(
@@ -348,26 +322,22 @@ class TestGZipRotatorSize:
     def test_gzip_rotator_size_integration(self):
         """Test GZipRotatorSize integration with actual rotation."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            # Setup SizeRotatingLog with GZipRotatorSize
-            size_log = SizeRotatingLog(
+            size_log = SizeLogger(
                 name="integration_test",
                 directory=temp_dir,
                 filenames=["test.log"],
-                maxmbytes=1,  # Small size to trigger rotation
+                maxmbytes=1,
                 daystokeep=5,
             )
             logger = size_log.init()
 
-            # Log enough content to potentially trigger rotation
-            large_message = "A" * 1000  # 1KB message
-            for i in range(50):  # 50KB total
+            large_message = "A" * 1000
+            for i in range(50):
                 logger.info(f"Message {i}: {large_message}")
 
-            # Force handlers to flush
             for handler in logger.handlers:
                 if hasattr(handler, "flush"):
                     handler.flush()
 
-            # Verify log file exists
             log_files = list(Path(temp_dir).glob("*.log"))
             assert len(log_files) > 0

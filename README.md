@@ -59,7 +59,7 @@
 🎯 **Type Safety** - Enum-based configuration with IDE support  
 ⚙️ **Flexible Configuration** - Environment variables, direct parameters, or defaults  
 📍 **Location Tracking** - Optional filename and line number in logs  
-🌍 **Timezone Support** - Full timezone handling including `localtime` and `UTC`  
+🌍 **Timezone Support** - Full timezone handling including `localtime`, `UTC` and daylight saving changes  
 💾 **Memory Efficient** - Logger registry and settings caching  
 🔒 **Context Manager Support** - Automatic resource cleanup and exception safety  
 🧵 **Thread Safe** - Concurrent access protection for all operations  
@@ -78,6 +78,8 @@ pip install pythonlogs
 > **Tip:** All logger types support both string values (e.g., `level="debug"`) and type-safe enums (e.g., `level=LogLevel.DEBUG`). \
 > See [Flexible Configuration Options](#flexible-configuration-options) for all available enums.
 
+> **Note:** Always import `BasicLogger`, `SizeLogger` and `TimedLogger` from `pythonlogs`. All other modules are internal and may change.
+
 ## Basic Logger
 
 Console-only logging without file output. Perfect for development and simple applications.
@@ -85,9 +87,9 @@ Console-only logging without file output. Perfect for development and simple app
 ### Usage
 
 ```python
-from pythonlogs import BasicLog
+from pythonlogs import BasicLogger
 
-logger = BasicLog(
+logger = BasicLogger(
     name="my_app",
     level="debug",  # "debug", "info", "warning", "error", "critical"
     timezone="America/Sao_Paulo",
@@ -108,16 +110,16 @@ logger.warning("This is a warning example")
 
 File-based logging with automatic rotation when files reach a specified size. Rotated files are compressed as `.gz`.
 
-- **Rotation**: Based on file size (`maxmbytes` parameter)
+- **Rotation**: Based on file size (`maxmbytes` parameter, `0` disables rotation)
 - **Naming**: Rotated logs have sequence numbers: `app.log_1.gz`, `app.log_2.gz`
-- **Cleanup**: Old logs deleted based on `daystokeep` (default: 30 days)
+- **Cleanup**: Old logs deleted based on `daystokeep` (default: 30 days, `0` keeps them forever)
 
 ### Usage
 
 ```python
-from pythonlogs import SizeRotatingLog
+from pythonlogs import SizeLogger
 
-logger = SizeRotatingLog(
+logger = SizeLogger(
     name="my_app",
     level="debug",  # "debug", "info", "warning", "error", "critical"
     directory="/app/logs",
@@ -145,15 +147,15 @@ File-based logging with automatic rotation based on time intervals. Rotated file
 
 - **Rotation**: Based on time (`when` parameter, defaults to `midnight`)
 - **Naming**: Rotated logs have date suffix: `app_20240816.log.gz`
-- **Cleanup**: Old logs deleted based on `daystokeep` (default: 30 days)
-- **Supported Intervals**: `midnight`, `hourly`, `daily`, `W0-W6` (weekdays, 0=Monday)
+- **Cleanup**: Old logs deleted based on `daystokeep` (default: 30 days, `0` keeps them forever)
+- **Supported Intervals**: `midnight`, `H` (hourly), `D` (daily), `W0`-`W6` (weekdays, `W0`=Monday)
 
 ### Usage
 
 ```python
-from pythonlogs import TimedRotatingLog
+from pythonlogs import TimedLogger
 
-logger = TimedRotatingLog(
+logger = TimedLogger(
     name="my_app",
     level="debug",  # "debug", "info", "warning", "error", "critical"
     directory="/app/logs",
@@ -169,7 +171,7 @@ logger.warning("This is a warning example")
 
 ### Example Output
 
-`[2024-10-08T19:08:56.918-0000]:[WARNING]:[my_app]:This is a warning example`
+`[2024-10-08T19:08:56.918+0000]:[WARNING]:[my_app]:This is a warning example`
 
 
 
@@ -182,23 +184,20 @@ All logger types support context managers for automatic resource cleanup and exc
 ## Usage Examples
 
 ```python
-from pythonlogs import LogLevel
-from pythonlogs.basic_log import BasicLog
-from pythonlogs.size_rotating import SizeRotatingLog
-from pythonlogs.timed_rotating import TimedRotatingLog
+from pythonlogs import BasicLogger, LogLevel, SizeLogger, TimedLogger
 
 # Automatic cleanup with context managers
-with BasicLog(name="app", level=LogLevel.INFO) as logger:
+with BasicLogger(name="app", level=LogLevel.INFO) as logger:
     logger.info("This is automatically cleaned up")
     # Handlers are automatically closed on exit
 
-with SizeRotatingLog(name="app", directory="/logs", filenames=["app.log"]) as logger:
+with SizeLogger(name="app", directory="/logs", filenames=["app.log"]) as logger:
     logger.info("File handlers cleaned up automatically")
     # File handlers closed and resources freed
 
 # Exception safety - cleanup happens even if exceptions occur
 try:
-    with TimedRotatingLog(name="app", directory="/logs") as logger:
+    with TimedLogger(name="app", directory="/logs") as logger:
         logger.error("Error occurred")
         raise ValueError("Something went wrong")
 except ValueError:
@@ -212,10 +211,10 @@ except ValueError:
 # Using With Multiple Log Levels and Files
 
 ```python
-from pythonlogs import SizeRotatingLog, TimedRotatingLog, LogLevel, RotateWhen
+from pythonlogs import SizeLogger, TimedLogger, LogLevel, RotateWhen
 
 # Application logger
-app_logger = SizeRotatingLog(
+app_logger = SizeLogger(
     name="production_app",
     directory="/var/log/myapp",
     filenames=["app.log"],
@@ -228,7 +227,7 @@ app_logger = SizeRotatingLog(
 )
 
 # Error logger with longer retention
-error_logger = SizeRotatingLog(
+error_logger = SizeLogger(
     name="production_errors",
     directory="/var/log/myapp",
     filenames=["errors.log"],
@@ -239,7 +238,7 @@ error_logger = SizeRotatingLog(
 )
 
 # Audit logger with daily rotation
-audit_logger = TimedRotatingLog(
+audit_logger = TimedLogger(
     name="audit_log", directory="/var/log/myapp", filenames=["audit.log"], when=RotateWhen.MIDNIGHT, level=LogLevel.INFO
 )
 
@@ -258,9 +257,9 @@ The .env variables file can be used by leaving all options blank when calling th
 If not specified inside the .env file, it will use the default value.\
 This is a good approach for production environments, since options can be changed easily.
 ```python
-from pythonlogs import TimedRotatingLog
+from pythonlogs import TimedLogger
 
-log = TimedRotatingLog()
+log = TimedLogger()
 ```
 
 ```
@@ -277,10 +276,10 @@ LOG_SHOW_LOCATION=False
 LOG_MAX_LOGGERS=50
 LOG_LOGGER_TTL_SECONDS=1800
 
-# SizeRotatingLog
+# SizeLogger
 LOG_MAX_FILE_SIZE_MB=10
 
-# TimedRotatingLog
+# TimedLogger
 LOG_ROTATE_WHEN=midnight
 LOG_ROTATE_FILE_SUFIX="%Y%m%d"
 ```

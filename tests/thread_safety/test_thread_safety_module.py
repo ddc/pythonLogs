@@ -27,7 +27,7 @@ class TestThreadSafeDecorator:
             @thread_safe
             def increment(self):
                 current = self.counter
-                time.sleep(0.001)  # Simulate some work
+                time.sleep(0.001)
                 self.counter = current + 1
 
         threads = []
@@ -38,7 +38,6 @@ class TestThreadSafeDecorator:
 
         obj = TestClass()
 
-        # Create multiple threads
         for _ in range(5):
             thread = threading.Thread(target=worker)
             threads.append(thread)
@@ -47,7 +46,6 @@ class TestThreadSafeDecorator:
         for thread in threads:
             thread.join()
 
-        # Should be exactly 50 (5 threads * 10 increments each)
         assert obj.counter == 50, f"Expected 50, got {obj.counter}"
 
     def test_thread_safe_decorator_without_lock(self):
@@ -62,11 +60,9 @@ class TestThreadSafeDecorator:
                 self.counter += 1
 
         obj = TestClass()
-        # Should fall back to creating a class-level lock in the decorator
         obj.increment()
         assert obj.counter == 1
 
-        # The lock should be accessible via the method's fallback mechanism
         lock = getattr(obj, "_lock", None) or getattr(obj.__class__, "_lock", None)
         assert lock is not None
 
@@ -85,7 +81,6 @@ class TestThreadSafeDecorator:
         obj = TestClass()
         method = obj.test_method
 
-        # Check that wrapper preserves original function name and docstring
         assert method.__name__ == "test_method"
         assert "Test method docstring" in method.__doc__
         assert method(1, arg2=2) == "1-2"
@@ -112,12 +107,9 @@ class TestAutoThreadSafeDecorator:
 
         obj = TestClass()
 
-        # Check that the specified method is wrapped
         assert hasattr(obj.increment, "thread_safe_wrapped")
-        # Check that non-specified method is not wrapped
         assert not hasattr(obj.unsafe_increment, "thread_safe_wrapped")
 
-        # Test thread safety of wrapped method
         threads = []
         for _ in range(10):
             thread = threading.Thread(target=obj.increment)
@@ -144,17 +136,12 @@ class TestAutoThreadSafeDecorator:
                 self.counter -= 1
 
             def _private_method(self):
-                # This method is intentionally empty - it exists solely to test
-                # that private methods (starting with underscore) are NOT wrapped
-                # with thread safety by the @auto_thread_safe decorator
                 pass
 
         obj = TestClass()
 
-        # Public methods should be wrapped
         assert hasattr(obj.increment, "thread_safe_wrapped")
         assert hasattr(obj.decrement, "thread_safe_wrapped")
-        # Private method should not be wrapped
         assert not hasattr(obj._private_method, "thread_safe_wrapped")
 
     def test_auto_thread_safe_no_double_wrapping(self):
@@ -167,11 +154,9 @@ class TestAutoThreadSafeDecorator:
 
         obj = TestClass()
 
-        # Apply decorator again (should not double-wrap)
         wrapped_test_class = auto_thread_safe(["test_method"])(TestClass)
         obj2 = wrapped_test_class()
 
-        # Should still work and not be double-wrapped
         assert obj2.test_method() == "test"
 
 
@@ -197,9 +182,7 @@ class TestThreadSafeMeta:
 
         obj = TestClass()
 
-        # Should have class-level lock
         assert hasattr(obj.__class__, "_lock")
-        # Test that increment method works
         obj.increment()
         assert obj.counter == 1
 
@@ -218,9 +201,7 @@ class TestThreadSafeMeta:
 
         obj = TestClass()
 
-        # Should have class-level lock
         assert hasattr(obj.__class__, "_lock")
-        # Test that methods work
         assert obj.public_method() == "public"
         assert obj._private_method() == "private"
 
@@ -243,12 +224,9 @@ class TestAutoThreadSafeBaseClass:
 
         obj = TestClass()
 
-        # Should have instance lock
         assert hasattr(obj, "_lock")
-        # Public method should be wrapped
         assert hasattr(obj.increment, "thread_safe_wrapped")
 
-        # Test thread safety
         threads = []
         for _ in range(10):
             thread = threading.Thread(target=obj.increment)
@@ -281,7 +259,6 @@ class TestAutoThreadSafeBaseClass:
 
         obj = DerivedClass()
 
-        # Both base and derived methods should be thread-safe
         assert hasattr(obj.base_method, "thread_safe_wrapped")
         assert hasattr(obj.derived_method, "thread_safe_wrapped")
 
@@ -305,7 +282,6 @@ class TestSynchronizedMethodDecorator:
 
         obj = TestClass()
 
-        # Test thread safety
         threads = []
         for _ in range(10):
             thread = threading.Thread(target=obj.increment)
@@ -324,7 +300,7 @@ class TestThreadSafeContext:
     def test_thread_safe_context_manager(self):
         """Test ThreadSafeContext context manager."""
         lock = threading.RLock()
-        counter = [0]  # Use the list to make it mutable
+        counter = [0]
 
         def worker():
             with ThreadSafeContext(lock):
@@ -353,7 +329,6 @@ class TestThreadSafeContext:
         except ValueError:
             pass
 
-        # Lock should be released even after exception
         assert lock.acquire(blocking=False)
         lock.release()
 
@@ -377,9 +352,7 @@ class TestEdgeCases:
 
         obj = TestClass()
 
-        # Regular method should be wrapped
         assert hasattr(obj.regular_method, "thread_safe_wrapped")
-        # Static method should not be affected
         assert TestClass.static_method() == "static"
 
     def test_thread_safe_with_class_methods(self):
@@ -398,9 +371,7 @@ class TestEdgeCases:
 
         obj = TestClass()
 
-        # Regular method should be wrapped
         assert hasattr(obj.regular_method, "thread_safe_wrapped")
-        # Class method should work normally
         assert TestClass.class_method() == "class"
 
     def test_thread_safe_with_properties(self):
@@ -420,7 +391,6 @@ class TestEdgeCases:
 
         obj = TestClass()
 
-        # Property should work normally
         assert obj.value == 0
         obj.set_value(42)
         assert obj.value == 42
@@ -436,7 +406,6 @@ class TestEdgeCases:
             def increment(self):
                 self.counter += 1
 
-        # Apply auto_thread_safe multiple times
         wrapped_test_class = auto_thread_safe(["increment"])(TestClass)
         wrapped_test_class = auto_thread_safe(["increment"])(wrapped_test_class)
 
@@ -459,11 +428,9 @@ class TestEdgeCases:
 
         obj = TestClass()
 
-        # Method should raise exception but lock should be released
         with pytest.raises(ValueError):
             obj.failing_method()
 
-        # Lock should be available for next call
         assert obj._lock.acquire(blocking=False)
         obj._lock.release()
 
@@ -489,5 +456,4 @@ class TestEdgeCases:
         obj = TestClass()
         obj.outer_method()
 
-        # Should work with nested calls (RLock allows reentrance)
         assert obj.counter == 11

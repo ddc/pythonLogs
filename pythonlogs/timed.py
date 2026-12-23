@@ -10,6 +10,7 @@ from pythonlogs.core.log_utils import (
     get_stream_handler,
     gzip_file_with_sufix,
     remove_old_logs,
+    value_or_default,
 )
 from pythonlogs.core.memory_utils import register_logger_weakref
 from pythonlogs.core.settings import get_log_settings
@@ -17,17 +18,8 @@ from pythonlogs.core.thread_safety import auto_thread_safe
 
 
 @auto_thread_safe(["init"])
-class TimedRotatingLog(RotatingLogMixin):
-    """
-    Time-based rotating logger with context manager support for automatic resource cleanup.
-
-    Current 'rotating_when' events supported for TimedRotatingLogs:
-    Use RotateWhen enum values:
-        RotateWhen.MIDNIGHT - roll over at midnight
-        RotateWhen.MONDAY through RotateWhen.SUNDAY - roll over on specific days
-        RotateWhen.HOURLY - roll over every hour
-        RotateWhen.DAILY - roll over daily
-    """
+class TimedLogger(RotatingLogMixin):
+    """Time-based rotating logger with context manager support for automatic resource cleanup."""
 
     def __init__(
         self,
@@ -45,22 +37,22 @@ class TimedRotatingLog(RotatingLogMixin):
         showlocation: bool | None = None,
     ):
         _settings = get_log_settings()
-        self.level = get_level(level or _settings.level)
-        self.appname = name or _settings.appname
-        self.directory = directory or _settings.directory
-        self.filenames = filenames or (_settings.filename,)
-        self.when = when or _settings.rotate_when
-        self.sufix = sufix or _settings.rotate_file_sufix
-        self.daystokeep = daystokeep or _settings.days_to_keep
-        self.encoding = encoding or _settings.encoding
-        self.datefmt = datefmt or _settings.date_format
-        self.timezone = timezone or _settings.timezone
-        self.streamhandler = streamhandler or _settings.stream_handler
-        self.showlocation = showlocation or _settings.show_location
+        self.level = get_level(value_or_default(level, _settings.level))
+        self.appname = value_or_default(name, _settings.appname)
+        self.directory = value_or_default(directory, _settings.directory)
+        self.filenames = value_or_default(filenames, (_settings.filename,))
+        self.when = value_or_default(when, _settings.rotate_when)
+        self.sufix = value_or_default(sufix, _settings.rotate_file_sufix)
+        self.daystokeep = value_or_default(daystokeep, _settings.days_to_keep)
+        self.encoding = value_or_default(encoding, _settings.encoding)
+        self.datefmt = value_or_default(datefmt, _settings.date_format)
+        self.timezone = value_or_default(timezone, _settings.timezone)
+        self.streamhandler = value_or_default(streamhandler, _settings.stream_handler)
+        self.showlocation = value_or_default(showlocation, _settings.show_location)
         self.rotateatutc = self.timezone.upper() == "UTC"
         self.logger = None
 
-    def init(self):
+    def init(self) -> logging.Logger:
         check_filename_instance(self.filenames)
         check_directory_permissions(self.directory)
 
@@ -89,7 +81,6 @@ class TimedRotatingLog(RotatingLogMixin):
             logger.addHandler(stream_hdlr)
 
         self.logger = logger
-        # Register weak reference for memory tracking
         register_logger_weakref(logger)
         return logger
 

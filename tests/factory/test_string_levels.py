@@ -3,16 +3,15 @@ import os
 import sys
 import tempfile
 
-# Add the parent directory to sys.path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from pythonlogs import (
-    BasicLog,
+    BasicLogger,
     LogLevel,
     RotateWhen,
-    SizeRotatingLog,
-    TimedRotatingLog,
+    SizeLogger,
+    TimedLogger,
 )
 from pythonlogs.core.factory import LoggerFactory, clear_logger_registry
 from tests.core.test_log_utils import cleanup_all_loggers, safe_delete_directory
@@ -25,11 +24,9 @@ class TestStringLevels:
     def setup_temp_dir(self):
         """Set up test fixtures before each test method."""
 
-        # Clear any existing loggers
         cleanup_all_loggers()
         clear_logger_registry()
 
-        # Create temporary directory for log files
         self.temp_dir_obj = tempfile.TemporaryDirectory()
         self.temp_dir = self.temp_dir_obj.__enter__()
         self.log_file = "string_test.log"
@@ -37,29 +34,24 @@ class TestStringLevels:
         yield
 
         try:
-            # Clean up all loggers and their handlers before directory deletion
             cleanup_all_loggers()
             clear_logger_registry()
 
-            # Ensure temporary directory is properly cleaned up
             self.temp_dir_obj.__exit__(None, None, None)
         except OSError:
-            # On Windows, if normal cleanup fails, use safe deletion
             try:
                 safe_delete_directory(self.temp_dir)
             except Exception:
-                # If all else fails, just log the issue
                 print(f"Warning: Could not clean up temporary directory {self.temp_dir}")
 
     def test_basic_logger_string_levels(self):
-        """Test BasicLog with string levels."""
+        """Test BasicLogger with string levels."""
         test_cases = [
             ("debug", logging.DEBUG),
             ("info", logging.INFO),
             ("warning", logging.WARNING),
             ("error", logging.ERROR),
             ("critical", logging.CRITICAL),
-            # Test case-insensitive
             ("DEBUG", logging.DEBUG),
             ("Info", logging.INFO),
             ("WARNING", logging.WARNING),
@@ -68,11 +60,11 @@ class TestStringLevels:
         ]
 
         for level_str, expected_level in test_cases:
-            logger = BasicLog(name=f"test_basic_{level_str}", level=level_str)
+            logger = BasicLogger(name=f"test_basic_{level_str}", level=level_str)
             assert logger.level == expected_level
 
-    def test_size_rotating_logger_string_levels(self):
-        """Test SizeRotatingLog with string levels."""
+    def test_size_logger_string_levels(self):
+        """Test SizeLogger with string levels."""
         test_cases = [
             ("debug", logging.DEBUG),
             ("info", logging.INFO),
@@ -82,7 +74,7 @@ class TestStringLevels:
         ]
 
         for level_str, expected_level in test_cases:
-            logger = SizeRotatingLog(
+            logger = SizeLogger(
                 name=f"test_size_{level_str}",
                 level=level_str,
                 directory=self.temp_dir,
@@ -91,8 +83,8 @@ class TestStringLevels:
             )
             assert logger.level == expected_level
 
-    def test_timed_rotating_logger_string_levels(self):
-        """Test TimedRotatingLog with string levels."""
+    def test_timed_logger_string_levels(self):
+        """Test TimedLogger with string levels."""
         test_cases = [
             ("debug", logging.DEBUG),
             ("info", logging.INFO),
@@ -102,7 +94,7 @@ class TestStringLevels:
         ]
 
         for level_str, expected_level in test_cases:
-            logger = TimedRotatingLog(
+            logger = TimedLogger(
                 name=f"test_timed_{level_str}",
                 level=level_str,
                 directory=self.temp_dir,
@@ -134,25 +126,20 @@ class TestStringLevels:
 
     def test_mixed_enum_and_string_usage(self):
         """Test mixing enum and string usage in the same application."""
-        # Create logger with enum
-        logger_enum = BasicLog(name="enum_logger", level=LogLevel.DEBUG)
+        logger_enum = BasicLogger(name="enum_logger", level=LogLevel.DEBUG)
 
-        # Create logger with string
-        logger_string = BasicLog(name="string_logger", level="debug")
+        logger_string = BasicLogger(name="string_logger", level="debug")
 
-        # Both should have the same level
         assert logger_enum.level == logger_string.level == logging.DEBUG
 
     def test_string_level_aliases(self):
         """Test string level aliases (warn, crit)."""
-        # Test WARN alias for WARNING
-        logger_warn = BasicLog(name="warn_test", level="warn")
-        logger_warning = BasicLog(name="warning_test", level="warning")
+        logger_warn = BasicLogger(name="warn_test", level="warn")
+        logger_warning = BasicLogger(name="warning_test", level="warning")
         assert logger_warn.level == logger_warning.level == logging.WARNING
 
-        # Test CRIT alias for CRITICAL
-        logger_crit = BasicLog(name="crit_test", level="crit")
-        logger_critical = BasicLog(name="critical_test", level="critical")
+        logger_crit = BasicLogger(name="crit_test", level="crit")
+        logger_critical = BasicLogger(name="critical_test", level="critical")
         assert logger_crit.level == logger_critical.level == logging.CRITICAL
 
     def test_invalid_string_level_fallback(self):
@@ -160,20 +147,17 @@ class TestStringLevels:
         invalid_levels = ["invalid", "trace", "verbose", "123", ""]
 
         for invalid_level in invalid_levels:
-            logger = BasicLog(name=f"invalid_{invalid_level or 'empty'}", level=invalid_level)
-            # Should fall back to INFO level
+            logger = BasicLogger(name=f"invalid_{invalid_level or 'empty'}", level=invalid_level)
             assert logger.level == logging.INFO
 
     def test_string_levels_with_context_managers(self):
         """Test string levels work with context managers."""
 
-        # Test BasicLog context manager with string level
-        with BasicLog(name="context_basic", level="warning") as logger:
+        with BasicLogger(name="context_basic", level="warning") as logger:
             assert logger.level == logging.WARNING
             logger.warning("Test warning message")
 
-        # Test SizeRotatingLog context manager with string level
-        with SizeRotatingLog(
+        with SizeLogger(
             name="context_size",
             level="error",
             directory=self.temp_dir,
@@ -186,24 +170,19 @@ class TestStringLevels:
     def test_factory_registry_with_string_levels(self):
         """Test factory registry works with string levels."""
 
-        # Create logger with string level
         logger1 = LoggerFactory.get_or_create_logger("basic", name="registry_test", level="info")
         assert logger1.level == logging.INFO
 
-        # Get the same logger again (should be cached)
         logger2 = LoggerFactory.get_or_create_logger("basic", name="registry_test", level="debug")
 
-        # Should be the same instance (registry hit)
         assert logger1 is logger2
-        # Level should remain as first created (INFO)
         assert logger2.level == logging.INFO
 
     def test_comprehensive_string_level_functionality(self):
         """Test comprehensive functionality with string levels."""
-        # Create loggers of each type with string levels
-        basic = BasicLog(name="comp_basic", level="debug")
+        basic = BasicLogger(name="comp_basic", level="debug")
 
-        size_rotating = SizeRotatingLog(
+        size_rotating = SizeLogger(
             name="comp_size",
             level="info",
             directory=self.temp_dir,
@@ -212,7 +191,7 @@ class TestStringLevels:
             streamhandler=True,
         )
 
-        timed_rotating = TimedRotatingLog(
+        timed_rotating = TimedLogger(
             name="comp_timed",
             level="warning",
             directory=self.temp_dir,
@@ -221,7 +200,6 @@ class TestStringLevels:
             streamhandler=True,
         )
 
-        # Test logging functionality
         basic.debug("Debug message")
         basic.info("Info message")
 
@@ -231,7 +209,6 @@ class TestStringLevels:
         timed_rotating.warning("Timed rotating warning")
         timed_rotating.error("Timed rotating error")
 
-        # Verify levels are set correctly
         assert basic.level == logging.DEBUG
         assert size_rotating.level == logging.INFO
         assert timed_rotating.level == logging.WARNING

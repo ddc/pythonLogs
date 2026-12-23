@@ -7,15 +7,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pythonlogs import (
-    BasicLog,
+    BasicLogger,
     LogLevel,
     RotateWhen,
-    SizeRotatingLog,
-    TimedRotatingLog,
+    SizeLogger,
+    TimedLogger,
 )
 from pythonlogs.core.factory import LoggerFactory, LoggerType, clear_logger_registry
 
@@ -31,40 +30,36 @@ class TestFactoryExamples:
         """Test basic console logging example."""
         logger = LoggerFactory.create_logger(LoggerType.BASIC, name="console_app", level=LogLevel.INFO)
 
-        # Test logging (won't fail, just exercises the code)
         logger.info("Application started")
         logger.warning("This is a warning")
         logger.debug("This debug message should be filtered out")
 
         assert logger.name == "console_app"
-        assert logger.level == 20  # INFO level
+        assert logger.level == 20
 
     @pytest.mark.skipif(
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see test_factory_windows.py",
     )
-    def test_file_based_size_rotating_logger(self):
+    def test_file_based_size_logger(self):
         """Test file-based size rotating logger example."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            logger = SizeRotatingLog(
+            logger = SizeLogger(
                 name="app_logger",
                 directory=temp_dir,
                 filenames=["app.log", "debug.log"],
                 maxmbytes=1,
-                # Small size for testing
                 daystokeep=7,
                 level=LogLevel.DEBUG,
-                streamhandler=False,  # No console output for test
+                streamhandler=False,
             )
 
-            # Generate some log messages
             for i in range(10):
                 logger.info(f"Log message {i}")
                 logger.error(f"Error message {i}")
 
-            # Verify log files were created
             log_files = list(Path(temp_dir).glob("*.log"))
-            assert len(log_files) >= 1  # At least one log file should exist
+            assert len(log_files) >= 1
 
     @pytest.mark.skipif(
         sys.platform == "win32",
@@ -73,7 +68,7 @@ class TestFactoryExamples:
     def test_time_based_rotating_logger(self):
         """Test time-based rotating logger example."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            logger = TimedRotatingLog(
+            logger = TimedLogger(
                 name="scheduled_app",
                 directory=temp_dir,
                 filenames=["scheduled.log"],
@@ -86,7 +81,6 @@ class TestFactoryExamples:
             logger.error("Task encountered an error")
             logger.critical("Critical system failure")
 
-            # Verify log file was created
             log_files = list(Path(temp_dir).glob("*.log"))
             assert len(log_files) >= 1
 
@@ -97,7 +91,6 @@ class TestFactoryExamples:
     def test_production_like_multi_logger_setup(self):
         """Test production-like setup with multiple loggers."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            # Application logger
             app_logger = LoggerFactory.create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="production_app",
@@ -111,7 +104,6 @@ class TestFactoryExamples:
                 timezone="UTC",
             )
 
-            # Error logger
             error_logger = LoggerFactory.create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="production_errors",
@@ -123,7 +115,6 @@ class TestFactoryExamples:
                 streamhandler=False,
             )
 
-            # Audit logger
             audit_logger = LoggerFactory.create_logger(
                 LoggerType.TIMED_ROTATING,
                 name="audit_log",
@@ -134,15 +125,12 @@ class TestFactoryExamples:
                 streamhandler=False,
             )
 
-            # Test logging to different loggers
             app_logger.info("Application started successfully")
             error_logger.error("Database connection failed")
             audit_logger.info("User login: admin")
 
-            # Verify all loggers are different instances
             assert app_logger.name != error_logger.name != audit_logger.name
 
-            # Verify log files were created
             log_files = list(Path(temp_dir).glob("*.log"))
             assert len(log_files) >= 3
 
@@ -153,7 +141,6 @@ class TestFactoryExamples:
     def test_logger_registry_in_production_scenario(self):
         """Test logger registry usage in production scenario."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            # First module gets logger
             module1_logger = LoggerFactory.get_or_create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="shared_app_logger",
@@ -161,17 +148,14 @@ class TestFactoryExamples:
                 level=LogLevel.INFO,
             )
 
-            # The Second module gets the same logger (cached)
             module2_logger = LoggerFactory.get_or_create_logger(
                 LoggerType.SIZE_ROTATING,
                 name="shared_app_logger",
-                directory=temp_dir,  # Must provide same params
+                directory=temp_dir,
             )
 
-            # Should be the same instance
             assert module1_logger is module2_logger
 
-            # Both modules can log
             module1_logger.info("Message from module 1")
             module2_logger.info("Message from module 2")
 
@@ -182,16 +166,14 @@ class TestFactoryExamples:
     def test_mixed_enum_string_usage_example(self):
         """Test realistic mixed usage of enums and strings."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            # Configuration from environment (strings)
             config_level = "INFO"
             config_when = "midnight"
 
-            # Create logger with mix of config and enums
-            logger = TimedRotatingLog(
+            logger = TimedLogger(
                 name="config_driven_app",
                 directory=temp_dir,
-                level=config_level,  # String from config
-                when=RotateWhen.MIDNIGHT,  # Enum for type safety
+                level=config_level,
+                when=RotateWhen.MIDNIGHT,
                 streamhandler=True,
             )
 
@@ -200,23 +182,18 @@ class TestFactoryExamples:
 
     def test_error_handling_scenarios(self):
         """Test various error handling scenarios."""
-        # Invalid logger type
         with pytest.raises(ValueError, match="Invalid logger type"):
             LoggerFactory.create_logger("nonexistent_type", name="error_test")
 
-        # Invalid directory (should raise PermissionError when trying to create)
-        # This test only works on Unix/Linux/macOS systems with chmod
         if sys.platform != "win32":
             with tempfile.TemporaryDirectory() as temp_dir:
                 readonly_parent = os.path.join(temp_dir, "readonly")
-                # Read-only parent
                 os.makedirs(readonly_parent, mode=0o555)
                 try:
                     invalid_dir = os.path.join(readonly_parent, "invalid")
                     with pytest.raises(PermissionError):
-                        SizeRotatingLog(name="permission_test", directory=invalid_dir)
+                        SizeLogger(name="permission_test", directory=invalid_dir)
                 finally:
-                    # Restore permissions for cleanup
                     os.chmod(readonly_parent, 0o755)
 
     @pytest.mark.skipif(
@@ -241,7 +218,6 @@ class TestFactoryExamples:
                 showlocation=True,
             )
 
-            # Test all log levels
             logger.debug("Debug information")
             logger.info("Informational message")
             logger.warning("Warning message")
@@ -249,7 +225,7 @@ class TestFactoryExamples:
             logger.critical("Critical failure")
 
             assert logger.name == "custom_app"
-            assert logger.level == 10  # DEBUG level
+            assert logger.level == 10
 
     @pytest.mark.skipif(
         sys.platform == "win32",
@@ -257,13 +233,11 @@ class TestFactoryExamples:
     )
     def test_convenience_functions_examples(self):
         """Test all convenience functions with realistic scenarios."""
-        # Basic logger for console output
-        console_logger = BasicLog(name="console", level=LogLevel.WARNING)
+        console_logger = BasicLogger(name="console", level=LogLevel.WARNING)
         console_logger.warning("Console warning message")
 
-        # Size rotating for application logs
         with tempfile.TemporaryDirectory() as temp_dir:
-            app_logger = SizeRotatingLog(
+            app_logger = SizeLogger(
                 name="application",
                 directory=temp_dir,
                 maxmbytes=5,
@@ -271,8 +245,7 @@ class TestFactoryExamples:
             )
             app_logger.info("Application log message")
 
-            # Timed rotating for audit logs
-            audit_logger = TimedRotatingLog(
+            audit_logger = TimedLogger(
                 name="audit",
                 directory=temp_dir,
                 when=RotateWhen.DAILY,
@@ -280,6 +253,5 @@ class TestFactoryExamples:
             )
             audit_logger.info("Audit log message")
 
-        # Verify all loggers have different names
         names = {console_logger.name, app_logger.name, audit_logger.name}
-        assert len(names) == 3  # All unique names
+        assert len(names) == 3
