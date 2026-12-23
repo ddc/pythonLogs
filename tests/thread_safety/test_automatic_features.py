@@ -6,29 +6,25 @@ import sys
 import tempfile
 import threading
 import time
-from pythonlogs.basic_log import BasicLog
+from pythonlogs.basic import BasicLogger
 from pythonlogs.core.constants import RotateWhen
 from pythonlogs.core.memory_utils import get_active_logger_count
-from pythonlogs.size_rotating import SizeRotatingLog
-from pythonlogs.timed_rotating import TimedRotatingLog
+from pythonlogs.size import SizeLogger
+from pythonlogs.timed import TimedLogger
 
 
 class TestAutomaticFeatures:
     """Test that all three automatic features work together."""
 
-    def test_basic_log_all_automatic_features(self):
-        """Test BasicLog with all automatic features working together."""
+    def test_basic_logger_all_automatic_features(self):
+        """Test BasicLogger with all automatic features working together."""
         initial_logger_count = get_active_logger_count()
 
-        # Test memory optimization, resource cleanup, and thread safety together
         def test_logger_operations():
-            with BasicLog(name="test_all_features_basic") as logger:
-                # Memory optimization: logger is registered automatically
+            with BasicLogger(name="test_all_features_basic") as logger:
                 assert logger is not None
                 logger.info("Testing all automatic features")
-                # Resource cleanup and thread safety: handled automatically by context manager
 
-        # Run in multiple threads to test thread safety
         threads = []
         for _i in range(5):
             thread = threading.Thread(target=test_logger_operations)
@@ -38,37 +34,32 @@ class TestAutomaticFeatures:
         for thread in threads:
             thread.join()
 
-        # Force garbage collection to test memory optimization
         gc.collect()
-        time.sleep(0.1)  # Allow cleanup to complete
+        time.sleep(0.1)
 
-        # Verify memory optimization: logger count should be managed
         final_logger_count = get_active_logger_count()
-        assert final_logger_count >= initial_logger_count  # May have some loggers still active
+        assert final_logger_count >= initial_logger_count
 
     @pytest.mark.skipif(
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_size_rotating_log_all_automatic_features(self):
-        """Test SizeRotatingLog with all automatic features working together."""
+    def test_size_logger_all_automatic_features(self):
+        """Test SizeLogger with all automatic features working together."""
         with tempfile.TemporaryDirectory() as temp_dir:
             initial_logger_count = get_active_logger_count()
 
             def test_logger_operations():
-                size_log = SizeRotatingLog(
+                size_log = SizeLogger(
                     name="test_all_features_size",
                     directory=temp_dir,
                     filenames=("test.log",),
                     maxmbytes=1,
                 )
                 with size_log as logger:
-                    # Memory optimization: logger is registered automatically
                     assert logger is not None
                     logger.info("Testing size rotating with all features")
-                    # Resource cleanup and thread safety: handled automatically
 
-            # Run in multiple threads to test thread safety
             threads = []
             for _i in range(3):
                 thread = threading.Thread(target=test_logger_operations)
@@ -85,13 +76,13 @@ class TestAutomaticFeatures:
         sys.platform == "win32",
         reason="Windows file locking issues with TemporaryDirectory - see equivalent Windows-specific test file",
     )
-    def test_timed_rotating_log_all_automatic_features(self):
-        """Test TimedRotatingLog with all automatic features working together."""
+    def test_timed_logger_all_automatic_features(self):
+        """Test TimedLogger with all automatic features working together."""
         with tempfile.TemporaryDirectory() as temp_dir:
             initial_logger_count = get_active_logger_count()
 
             def test_logger_operations():
-                timed_log = TimedRotatingLog(
+                timed_log = TimedLogger(
                     name="test_all_features_timed",
                     directory=temp_dir,
                     filenames=("test.log",),
@@ -99,12 +90,9 @@ class TestAutomaticFeatures:
                     daystokeep=1,
                 )
                 with timed_log as logger:
-                    # Memory optimization: logger is registered automatically
                     assert logger is not None
                     logger.info("Testing timed rotating with all features")
-                    # Resource cleanup and thread safety: handled automatically
 
-            # Run in multiple threads to test thread safety
             threads = []
             for _i in range(3):
                 thread = threading.Thread(target=test_logger_operations)
@@ -119,35 +107,27 @@ class TestAutomaticFeatures:
 
     def test_manual_cleanup_still_works(self):
         """Test that manual cleanup methods still work alongside automatic features."""
-        basic_log = BasicLog(name="test_manual_cleanup")
-        logger = basic_log.init()
+        basic_logger = BasicLogger(name="test_manual_cleanup")
+        logger = basic_logger.init()
 
-        # Manual cleanup should still work
-        basic_log.cleanup_logger(logger)
-        BasicLog.cleanup_logger(logger)  # Static method should work too
-
-        # No errors should occur
+        basic_logger.cleanup_logger(logger)
+        BasicLogger.cleanup_logger(logger)
 
     def test_automatic_features_verification(self):
         """Verify all automatic features are properly configured."""
-        # Test BasicLog
-        basic_log = BasicLog(name="test_verification")
+        basic_logger = BasicLogger(name="test_verification")
 
-        # 1. Memory Optimization: register_logger_weakref is called in init()
-        logger = basic_log.init()
+        logger = basic_logger.init()
         assert logger is not None
 
-        # 2. Automatic Resource Cleanup: Context manager support
-        assert hasattr(basic_log, "__enter__")
-        assert hasattr(basic_log, "__exit__")
-        assert hasattr(basic_log, "cleanup_logger")
+        assert hasattr(basic_logger, "__enter__")
+        assert hasattr(basic_logger, "__exit__")
+        assert hasattr(basic_logger, "cleanup_logger")
 
-        # 3. Automatic Thread Safety: Decorator applied
-        assert hasattr(basic_log.__class__, "_lock")
-        assert hasattr(basic_log.init, "thread_safe_wrapped")
-        # cleanup_logger is a static method, so it's not wrapped
+        assert hasattr(basic_logger.__class__, "_lock")
+        assert hasattr(basic_logger.init, "thread_safe_wrapped")
 
-        BasicLog.cleanup_logger(logger)
+        BasicLogger.cleanup_logger(logger)
 
     @pytest.mark.skipif(
         sys.platform == "win32",
@@ -162,12 +142,11 @@ class TestAutomaticFeatures:
 
             def stress_worker(worker_id):
                 try:
-                    # Mix different logger types
                     if worker_id % 3 == 0:
-                        with BasicLog(name=f"stress_basic_{worker_id}") as logger:
+                        with BasicLogger(name=f"stress_basic_{worker_id}") as logger:
                             logger.info(f"Stress test basic {worker_id}")
                     elif worker_id % 3 == 1:
-                        size_log = SizeRotatingLog(
+                        size_log = SizeLogger(
                             name=f"stress_size_{worker_id}",
                             directory=temp_dir,
                             filenames=(f"stress_{worker_id}.log",),
@@ -176,7 +155,7 @@ class TestAutomaticFeatures:
                         with size_log as logger:
                             logger.info(f"Stress test size {worker_id}")
                     else:
-                        timed_log = TimedRotatingLog(
+                        timed_log = TimedLogger(
                             name=f"stress_timed_{worker_id}",
                             directory=temp_dir,
                             filenames=(f"stress_{worker_id}.log",),
@@ -192,7 +171,6 @@ class TestAutomaticFeatures:
                     with results_lock:
                         errors.append(f"Worker {worker_id}: {e}")
 
-            # Create many concurrent workers
             threads = []
             for i in range(20):
                 thread = threading.Thread(target=stress_worker, args=(i,))

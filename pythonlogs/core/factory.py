@@ -5,12 +5,10 @@ import threading
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-from pythonlogs.basic_log import BasicLog as _BasicLogImpl
+from pythonlogs import basic, size, timed
 from pythonlogs.core.constants import LogLevel, RotateWhen
-from pythonlogs.core.log_utils import cleanup_logger_handlers
+from pythonlogs.core.log_utils import cleanup_logger_handlers, value_or_default
 from pythonlogs.core.settings import get_log_settings
-from pythonlogs.size_rotating import SizeRotatingLog as _SizeRotatingLogImpl
-from pythonlogs.timed_rotating import TimedRotatingLog as _TimedRotatingLogImpl
 
 
 @dataclass
@@ -43,15 +41,12 @@ class LoggerType(StrEnum):
 class LoggerFactory:
     """Factory for creating different types of loggers with optimized instantiation and memory management"""
 
-    # Logger registry for reusing loggers by name with timestamp tracking
     _logger_registry: dict[str, tuple[logging.Logger, float]] = {}
-    # Thread lock for registry access
     _registry_lock = threading.RLock()
-    # Memory optimization settings
-    _max_loggers = 100  # Maximum number of cached loggers
-    _logger_ttl = 3600  # Logger TTL in seconds (1 hour)
-    _initialized = False  # Flag to track if memory limits have been initialized
-    _atexit_registered = False  # Flag to track if atexit cleanup is registered
+    _max_loggers = 100
+    _logger_ttl = 3600
+    _initialized = False
+    _atexit_registered = False
 
     @classmethod
     def _ensure_initialized(cls) -> None:
@@ -62,7 +57,6 @@ class LoggerFactory:
             cls._logger_ttl = settings.logger_ttl_seconds
             cls._initialized = True
 
-        # Register atexit cleanup on first use
         if not cls._atexit_registered:
             atexit.register(cls._atexit_cleanup)
             cls._atexit_registered = True
@@ -74,41 +68,22 @@ class LoggerFactory:
         name: str | None = None,
         **kwargs,
     ) -> logging.Logger:
-        """
-        Get an existing logger from registry or create a new one.
-        Loggers are cached by name for performance.
-
-        Args:
-            logger_type: Type of logger to create
-            name: Logger name (used as cache key)
-            **kwargs: Additional logger configuration
-
-        Returns:
-            Cached or newly created logger instance
-        """
-        # Use the default name if none provided
+        """Get an existing logger from registry or create a new one."""
         if name is None:
             name = get_log_settings().appname
 
-        # Thread-safe check-and-create operation
         with cls._registry_lock:
-            # Initialize memory limits from settings on first use
             cls._ensure_initialized()
 
-            # Clean up expired loggers first
             cls._cleanup_expired_loggers()
 
-            # Check if logger already exists in the registry
             if name in cls._logger_registry:
                 logger, _ = cls._logger_registry[name]
-                # Update timestamp for LRU tracking
                 cls._logger_registry[name] = (logger, time.time())
                 return logger
 
-            # Ensure registry size limit
             cls._enforce_size_limit()
 
-            # Create a new logger and cache it with timestamp
             logger = cls.create_logger(logger_type, name=name, **kwargs)
             cls._logger_registry[name] = (logger, time.time())
             return logger
@@ -139,12 +114,10 @@ class LoggerFactory:
     def _enforce_size_limit(cls) -> None:
         """Enforce maximum registry size by removing the oldest entries (LRU eviction)."""
         if cls._max_loggers <= 0:
-            # Special case: if max_loggers is 0 or negative, clear all
             cls.clear_registry()
             return
 
         if len(cls._logger_registry) >= cls._max_loggers:
-            # Sort by timestamp (oldest first) and remove the oldest entries
             sorted_entries = sorted(cls._logger_registry.items(), key=lambda x: x[1][1])
             entries_to_remove = len(sorted_entries) - cls._max_loggers + 1
 
@@ -155,17 +128,11 @@ class LoggerFactory:
 
     @classmethod
     def set_memory_limits(cls, max_loggers: int = 100, ttl_seconds: int = 3600) -> None:
-        """Configure memory management limits for the logger registry at runtime.
-
-        Args:
-            max_loggers: Maximum number of cached loggers
-            ttl_seconds: Time-to-live for cached loggers in seconds
-        """
+        """Configure memory management limits for the logger registry at runtime."""
         with cls._registry_lock:
             cls._max_loggers = max_loggers
             cls._logger_ttl = ttl_seconds
-            cls._initialized = True  # Mark as manually configured
-            # Clean up immediately with new settings
+            cls._initialized = True
             cls._cleanup_expired_loggers()
             cls._enforce_size_limit()
 
@@ -175,7 +142,6 @@ class LoggerFactory:
         try:
             cls.clear_registry()
         except (OSError, ValueError, RuntimeError):
-            # Silently ignore expected exceptions during shutdown cleanup
             pass
 
     @staticmethod
@@ -185,14 +151,7 @@ class LoggerFactory:
 
     @classmethod
     def shutdown_logger(cls, name: str) -> bool:
-        """Shutdown and remove a specific logger from registry.
-
-        Args:
-            name: Logger name to shut down
-
-        Returns:
-            True if logger was found and shutdown, False otherwise
-        """
+        """Shutdown and remove a specific logger from registry."""
         with cls._registry_lock:
             if name in cls._logger_registry:
                 logger, _ = cls._logger_registry.pop(name)
@@ -208,22 +167,17 @@ class LoggerFactory:
 
     @classmethod
     def get_memory_limits(cls) -> dict[str, int]:
-        """Get current memory management limits.
-
-        Returns:
-            Dictionary with current max_loggers and ttl_seconds settings
-        """
+        """Get current memory management limits."""
         with cls._registry_lock:
             return {"max_loggers": cls._max_loggers, "ttl_seconds": cls._logger_ttl}
 
-    # Mapping of logger types to their implementation classes and accepted fields
     _LOGGER_IMPL = {
         LoggerType.BASIC: (
-            _BasicLogImpl,
+            basic.BasicLogger,
             {"level", "name", "encoding", "datefmt", "timezone", "showlocation"},
         ),
         LoggerType.SIZE_ROTATING: (
-            _SizeRotatingLogImpl,
+            size.SizeLogger,
             {
                 "level",
                 "name",
@@ -239,7 +193,7 @@ class LoggerFactory:
             },
         ),
         LoggerType.TIMED_ROTATING: (
-            _TimedRotatingLogImpl,
+            timed.TimedLogger,
             {
                 "level",
                 "name",
@@ -259,21 +213,7 @@ class LoggerFactory:
 
     @staticmethod
     def create_logger(logger_type: LoggerType | str, config: LoggerConfig | None = None, **kwargs) -> logging.Logger:
-        """
-        Factory method to create loggers based on type.
-
-        Args:
-            logger_type: Type of logger to create (LoggerType enum or string)
-            config: LoggerConfig object with logger parameters
-            **kwargs: Individual logger parameters (kwargs take precedence over config)
-
-        Returns:
-            Configured logger instance
-
-        Raises:
-            ValueError: If invalid logger_type is provided
-        """
-        # Convert string to enum if needed
+        """Factory method to create loggers based on type."""
         if isinstance(logger_type, str):
             try:
                 logger_type = LoggerType(logger_type.lower())
@@ -282,24 +222,20 @@ class LoggerFactory:
                     f"Invalid logger type: {logger_type}. Valid types: {[t.value for t in LoggerType]}"
                 ) from err
 
-        # Merge config and kwargs (kwargs take precedence)
         if config is None:
             config = LoggerConfig()
         merged = {f.name: kwargs.get(f.name, getattr(config, f.name)) for f in dataclasses.fields(LoggerConfig)}
 
-        # Convert enum values to strings for logger classes
         if isinstance(merged.get("level"), LogLevel):
             merged["level"] = merged["level"].value
         if isinstance(merged.get("when"), RotateWhen):
             merged["when"] = merged["when"].value
 
-        # Create logger using table-driven dispatch
         impl_class, valid_fields = LoggerFactory._LOGGER_IMPL[logger_type]
         logger_kwargs = {k: v for k, v in merged.items() if k in valid_fields}
         return impl_class(**logger_kwargs).init()
 
 
-# Public API wrapper classes - act like logging.Logger with context manager support
 class _LoggerMixin:
     """Mixin providing common logger wrapper functionality with context manager support."""
 
@@ -319,18 +255,8 @@ class _LoggerMixin:
         return False
 
 
-class BasicLog(_LoggerMixin):
-    """Basic logger wrapper that acts like logging.Logger with context manager support.
-
-    Usage:
-        # Direct usage
-        logger = BasicLog(name="app", level="INFO")
-        logger.info("Hello world")
-
-        # Context manager (automatic cleanup)
-        with BasicLog(name="app", level="INFO") as logger:
-            logger.info("Hello world")
-    """
+class BasicLogger(_LoggerMixin):
+    """Basic logger wrapper that acts like logging.Logger with context manager support."""
 
     def __init__(
         self,
@@ -350,21 +276,11 @@ class BasicLog(_LoggerMixin):
             timezone=timezone,
             showlocation=showlocation,
         )
-        self._name = name or get_log_settings().appname
+        self._name = value_or_default(name, get_log_settings().appname)
 
 
-class SizeRotatingLog(_LoggerMixin):
-    """Size-based rotating logger wrapper that acts like logging.Logger with context manager support.
-
-    Usage:
-        # Direct usage
-        logger = SizeRotatingLog(name="app", directory="/logs", filenames=["app.log"])
-        logger.info("Hello world")
-
-        # Context manager (automatic cleanup)
-        with SizeRotatingLog(name="app", directory="/logs", filenames=["app.log"]) as logger:
-            logger.info("Hello world")
-    """
+class SizeLogger(_LoggerMixin):
+    """Size-based rotating logger wrapper that acts like logging.Logger with context manager support."""
 
     def __init__(
         self,
@@ -394,21 +310,11 @@ class SizeRotatingLog(_LoggerMixin):
             streamhandler=streamhandler,
             showlocation=showlocation,
         )
-        self._name = name or get_log_settings().appname
+        self._name = value_or_default(name, get_log_settings().appname)
 
 
-class TimedRotatingLog(_LoggerMixin):
-    """Time-based rotating logger wrapper that acts like logging.Logger with context manager support.
-
-    Usage:
-        # Direct usage
-        logger = TimedRotatingLog(name="app", directory="/logs", when="midnight")
-        logger.info("Hello world")
-
-        # Context manager (automatic cleanup)
-        with TimedRotatingLog(name="app", directory="/logs", when="midnight") as logger:
-            logger.info("Hello world")
-    """
+class TimedLogger(_LoggerMixin):
+    """Time-based rotating logger wrapper that acts like logging.Logger with context manager support."""
 
     def __init__(
         self,
@@ -440,10 +346,9 @@ class TimedRotatingLog(_LoggerMixin):
             streamhandler=streamhandler,
             showlocation=showlocation,
         )
-        self._name = name or get_log_settings().appname
+        self._name = value_or_default(name, get_log_settings().appname)
 
 
-# Convenience functions
 def clear_logger_registry() -> None:
     """Clear the logger registry with proper cleanup."""
     LoggerFactory.clear_registry()

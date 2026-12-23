@@ -1,12 +1,15 @@
 """Tests for settings module."""
 
 import os
+import pytest
 from pythonlogs.core.constants import (
     DEFAULT_BACKUP_COUNT,
     DEFAULT_DATE_FORMAT,
     DEFAULT_ENCODING,
     DEFAULT_ROTATE_SUFFIX,
     DEFAULT_TIMEZONE,
+    LogLevel,
+    RotateWhen,
 )
 from pythonlogs.core.settings import (
     LogSettings,
@@ -21,7 +24,6 @@ class TestLogSettings:
 
     def test_default_values(self):
         """Test that LogSettings has correct default values when no env vars set."""
-        # Save and clear any LOG_ environment variables to test true defaults
         saved_env = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("LOG_")}
         try:
             settings = LogSettings()
@@ -43,7 +45,6 @@ class TestLogSettings:
             assert settings.rotate_when.value == "midnight"
             assert settings.rotate_file_sufix == DEFAULT_ROTATE_SUFFIX
         finally:
-            # Restore environment variables
             os.environ.update(saved_env)
 
     def test_env_prefix(self):
@@ -55,7 +56,6 @@ class TestLogSettings:
             assert settings.appname == "test_app"
             assert settings.timezone == "UTC"
 
-        # Cleanup
         clear_settings_cache()
 
     def test_custom_values(self):
@@ -83,6 +83,84 @@ class TestLogSettings:
             assert settings.max_formatters == 75
 
 
+class TestLogSettingsValues:
+    """Test LogSettings reads and validates its values."""
+
+    @pytest.fixture(autouse=True)
+    def _isolated_env(self, monkeypatch, tmp_path):
+        for key in [k for k in os.environ if k.upper().startswith("LOG_")]:
+            monkeypatch.delenv(key)
+        monkeypatch.chdir(tmp_path)
+
+    @pytest.mark.parametrize("text", ["true", "True", "1", "yes", "on"])
+    def test_true_values(self, monkeypatch, text):
+        monkeypatch.setenv("LOG_SHOW_LOCATION", text)
+        assert LogSettings().show_location is True
+
+    @pytest.mark.parametrize("text", ["false", "False", "0", "no", "off"])
+    def test_false_values(self, monkeypatch, text):
+        monkeypatch.setenv("LOG_STREAM_HANDLER", text)
+        assert LogSettings().stream_handler is False
+
+    def test_enum_values(self, monkeypatch):
+        monkeypatch.setenv("LOG_LEVEL", "DEBUG")
+        monkeypatch.setenv("LOG_ROTATE_WHEN", "W3")
+        settings = LogSettings()
+        assert settings.level is LogLevel.DEBUG
+        assert settings.rotate_when is RotateWhen.THURSDAY
+
+    def test_integer_value(self, monkeypatch):
+        monkeypatch.setenv("LOG_DAYS_TO_KEEP", "7")
+        assert LogSettings().days_to_keep == 7
+
+    @pytest.mark.parametrize(
+        ("key", "text"),
+        [
+            ("LOG_DAYS_TO_KEEP", "7.0"),
+            ("LOG_DAYS_TO_KEEP", "abc"),
+            ("LOG_DAYS_TO_KEEP", ""),
+            ("LOG_STREAM_HANDLER", "maybe"),
+            ("LOG_STREAM_HANDLER", "t"),
+            ("LOG_STREAM_HANDLER", "f"),
+            ("LOG_LEVEL", "nope"),
+        ],
+    )
+    def test_invalid_value_names_the_variable(self, monkeypatch, key, text):
+        monkeypatch.setenv(key, text)
+        with pytest.raises(ValueError, match=f"Invalid value for {key}"):
+            LogSettings()
+
+    @pytest.mark.parametrize(
+        "values", [{"days_to_keep": 7.0}, {"days_to_keep": 7.5}, {"stream_handler": 2}, {"timezone": 5}]
+    )
+    def test_wrong_argument_type_is_rejected(self, values):
+        with pytest.raises(ValueError, match="Invalid value for LOG_"):
+            LogSettings(**values)
+
+    def test_unknown_argument_is_rejected(self):
+        with pytest.raises(TypeError, match="nope"):
+            LogSettings(nope=1)
+
+    def test_variable_names_are_case_insensitive(self, monkeypatch):
+        monkeypatch.setenv("log_appname", "lower")
+        assert LogSettings().appname == "lower"
+
+    def test_dotenv_file_in_working_directory(self, tmp_path):
+        (tmp_path / ".env").write_text("LOG_APPNAME=from_file\nLOG_OTHER=1\nLOG_TIMEZONE\n")
+        settings = LogSettings()
+        assert settings.appname == "from_file"
+        assert settings.timezone == DEFAULT_TIMEZONE
+
+    def test_environment_wins_over_dotenv_file(self, monkeypatch, tmp_path):
+        (tmp_path / ".env").write_text("LOG_APPNAME=from_file\n")
+        monkeypatch.setenv("LOG_APPNAME", "from_env")
+        assert LogSettings().appname == "from_env"
+
+    def test_argument_wins_over_environment(self, monkeypatch):
+        monkeypatch.setenv("LOG_APPNAME", "from_env")
+        assert LogSettings(appname="from_argument").appname == "from_argument"
+
+
 class TestGetLogSettings:
     """Test get_log_settings function."""
 
@@ -108,13 +186,11 @@ class TestGetLogSettings:
 
     def test_cache_info(self):
         """Test that lru_cache is working."""
-        # First call - cache miss
         get_log_settings()
         cache_info = get_log_settings.cache_info()
         assert cache_info.hits == 0
         assert cache_info.misses == 1
 
-        # Second call - cache hit
         get_log_settings()
         cache_info = get_log_settings.cache_info()
         assert cache_info.hits == 1
@@ -134,34 +210,28 @@ class TestClearSettingsCache:
 
     def test_clears_cache(self):
         """Test that clear_settings_cache clears the lru_cache."""
-        # Populate cache
         settings1 = get_log_settings()
         cache_info = get_log_settings.cache_info()
         assert cache_info.misses == 1
 
-        # Clear cache
         clear_settings_cache()
         cache_info = get_log_settings.cache_info()
         assert cache_info.hits == 0
         assert cache_info.misses == 0
 
-        # Get settings again - should be new instance
         settings2 = get_log_settings()
         cache_info = get_log_settings.cache_info()
         assert cache_info.misses == 1
 
-        # Should be different instances after cache clear
         assert settings1 is not settings2
 
     def test_reloads_env_by_default(self):
         """Test that clear_settings_cache resets dotenv flag by default."""
         import pythonlogs.core.settings as settings_module
 
-        # Ensure dotenv is loaded
         get_log_settings()
         assert settings_module._dotenv_loaded is True
 
-        # Clear with reload_env=True (default)
         clear_settings_cache()
         assert settings_module._dotenv_loaded is False
 
@@ -169,21 +239,17 @@ class TestClearSettingsCache:
         """Test that clear_settings_cache keeps dotenv flag when reload_env=False."""
         import pythonlogs.core.settings as settings_module
 
-        # Ensure dotenv is loaded
         get_log_settings()
         assert settings_module._dotenv_loaded is True
 
-        # Clear with reload_env=False
         clear_settings_cache(reload_env=False)
         assert settings_module._dotenv_loaded is True
 
     def test_new_settings_after_env_change(self):
         """Test that settings reflect env changes after cache clear."""
-        # Get initial settings
         settings1 = get_log_settings()
         original_appname = settings1.appname
 
-        # Change environment and clear cache
         with patch.dict(os.environ, {"LOG_APPNAME": "changed_app"}):
             clear_settings_cache()
             settings2 = get_log_settings()
@@ -191,7 +257,6 @@ class TestClearSettingsCache:
             assert settings2.appname == "changed_app"
             assert settings2.appname != original_appname
 
-        # Cleanup
         clear_settings_cache()
 
 

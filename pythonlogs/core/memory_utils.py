@@ -6,40 +6,23 @@ from .settings import get_log_settings
 from functools import lru_cache
 from typing import Any
 
-# Formatter cache to reduce memory usage for identical formatters
 _formatter_cache: dict[str, logging.Formatter] = {}
 _formatter_cache_lock = threading.Lock()
 _max_formatters = get_log_settings().max_formatters
 
 
 def get_cached_formatter(format_string: str, datefmt: str | None = None) -> logging.Formatter:
-    """Get a cached formatter or create and cache a new one.
-
-    This reduces memory usage by reusing formatter instances with
-    identical configuration instead of creating new ones each time.
-
-    Args:
-        format_string: The format string for the formatter
-        datefmt: Optional date format string
-
-    Returns:
-        Cached or newly created formatter instance
-    """
-    # Create cache key from configuration
+    """Get a cached formatter or create and cache a new one."""
     cache_key = f"{format_string}|{datefmt or ''}"
 
     with _formatter_cache_lock:
-        # Return existing formatter if cached
         if cache_key in _formatter_cache:
             return _formatter_cache[cache_key]
 
-        # Enforce cache size limit
         if len(_formatter_cache) >= _max_formatters:
-            # Remove the oldest entry (FIFO eviction)
             oldest_key = next(iter(_formatter_cache))
             _formatter_cache.pop(oldest_key)
 
-        # Create and cache new formatter
         formatter = logging.Formatter(fmt=format_string, datefmt=datefmt)
         _formatter_cache[cache_key] = formatter
         return formatter
@@ -51,13 +34,8 @@ def clear_formatter_cache() -> None:
         _formatter_cache.clear()
 
 
-# Directory cache utilities with memory management
 def set_directory_cache_limit(max_directories: int) -> None:
-    """Set the maximum number of directories to cache.
-
-    Args:
-        max_directories: Maximum number of directories to keep in cache
-    """
+    """Set the maximum number of directories to cache."""
     log_utils.set_directory_cache_limit(max_directories)
 
 
@@ -66,19 +44,12 @@ def clear_directory_cache() -> None:
     log_utils.clear_directory_cache()
 
 
-# Weak reference registry for tracking active loggers without preventing GC
 _active_loggers: set[weakref.ReferenceType] = set()
 _weak_ref_lock = threading.Lock()
 
 
 def register_logger_weakref(logger: logging.Logger) -> None:
-    """Register a weak reference to a logger for memory tracking.
-
-    This allows monitoring active loggers without preventing garbage collection.
-
-    Args:
-        logger: Logger to track
-    """
+    """Register a weak reference to a logger for memory tracking."""
     global _active_loggers
 
     def cleanup_callback(ref):
@@ -91,38 +62,26 @@ def register_logger_weakref(logger: logging.Logger) -> None:
 
 
 def get_active_logger_count() -> int:
-    """Get the count of currently active loggers.
-
-    Returns:
-        Number of active logger instances
-    """
+    """Get the count of currently active loggers."""
     global _active_loggers
     with _weak_ref_lock:
-        # Clean up dead references
         dead_refs = {ref for ref in _active_loggers if ref() is None}
         _active_loggers -= dead_refs
         return len(_active_loggers)
 
 
 def get_memory_stats() -> dict[str, Any]:
-    """Get memory usage statistics for the logging system.
-
-    Returns:
-        Dictionary containing memory usage statistics
-    """
+    """Get memory usage statistics for the logging system."""
     from . import factory
 
-    # Get registry stats using public API
     registered_loggers = factory.LoggerFactory.get_registered_loggers()
     registry_size = len(registered_loggers)
 
-    # Get memory limits using public API
     factory_limits = factory.LoggerFactory.get_memory_limits()
 
     with _formatter_cache_lock:
         formatter_cache_size = len(_formatter_cache)
 
-    # Get directory cache stats using public API
     directory_stats = log_utils.get_directory_cache_stats()
 
     return {
@@ -136,40 +95,23 @@ def get_memory_stats() -> dict[str, Any]:
     }
 
 
-# LRU cache size optimization
 def optimize_lru_cache_sizes() -> None:
     """Optimize LRU cache sizes based on typical usage patterns."""
-    # Clear existing caches and reduce their sizes
 
-    # Clear and recreate timezone function cache with smaller size
     log_utils.get_timezone_function.cache_clear()
     log_utils.get_timezone_function = lru_cache(maxsize=8)(log_utils.get_timezone_function.__wrapped__)
 
-    # Clear and recreate timezone offset cache with smaller size
-    log_utils.get_timezone_offset.cache_clear()
-    log_utils.get_timezone_offset = lru_cache(maxsize=8)(log_utils.get_timezone_offset.__wrapped__)
-
-    # Clear and recreate stderr timezone cache with smaller size
     log_utils.get_stderr_timezone.cache_clear()
     log_utils.get_stderr_timezone = lru_cache(maxsize=4)(log_utils.get_stderr_timezone.__wrapped__)
 
 
-def force_garbage_collection() -> dict[str, int]:
-    """Force garbage collection and return collection statistics.
-
-    This can be useful for testing memory leaks or forcing cleanup
-    in long-running applications.
-
-    Returns:
-        Dictionary with garbage collection statistics
-    """
+def force_garbage_collection() -> dict[str, int | tuple[int, int, int]]:
+    """Force garbage collection and return collection statistics."""
     import gc
 
-    # Clear all our caches first using public APIs
     clear_formatter_cache()
     clear_directory_cache()
 
-    # Force garbage collection
     collected = gc.collect()
 
     return {

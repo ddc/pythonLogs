@@ -54,22 +54,16 @@ class TestAdvancedThreadSafetyPatterns:
                 time.sleep(0.001)
             results.extend(items)
 
-        # Start producers and consumers
         with ThreadPoolExecutor(max_workers=6) as executor:
-            # Start consumers first to ensure they're waiting
             consumer_futures = [executor.submit(consumer, 10), executor.submit(consumer, 10)]
 
-            # Small delay to let consumers start waiting
             time.sleep(0.01)
 
-            # Start producers
             producer_futures = [executor.submit(producer, 0, 10), executor.submit(producer, 10, 20)]
 
-            # Wait for completion
             for future in as_completed(producer_futures + consumer_futures):
                 future.result()
 
-        # Should have consumed all 20 items
         assert len(results) == 20
         assert queue.size() == 0
 
@@ -86,13 +80,13 @@ class TestAdvancedThreadSafetyPatterns:
             def read(self, key):
                 with self._lock:
                     self.read_count += 1
-                    time.sleep(0.001)  # Simulate read time
+                    time.sleep(0.001)
                     return self.data.get(key)
 
             def write(self, key, value):
                 with self._lock:
                     self.write_count += 1
-                    time.sleep(0.001)  # Simulate write time
+                    time.sleep(0.001)
                     self.data[key] = value
 
             def get_stats(self):
@@ -113,28 +107,24 @@ class TestAdvancedThreadSafetyPatterns:
                     results.append((key, value))
             return results
 
-        # Start writers first
         with ThreadPoolExecutor(max_workers=8) as executor:
             writer_futures = [executor.submit(writer, 0, 25), executor.submit(writer, 25, 50)]
 
-            # Wait for some writes to complete
             time.sleep(0.1)
 
-            # Start readers
             reader_futures = [
                 executor.submit(reader, [f"key_{i}" for i in range(0, 20)]),
                 executor.submit(reader, [f"key_{i}" for i in range(20, 40)]),
                 executor.submit(reader, [f"key_{i}" for i in range(30, 50)]),
             ]
 
-            # Collect results
             for future in as_completed(writer_futures + reader_futures):
                 future.result()
 
         stats = store.get_stats()
         assert stats["writes"] == 50
         assert stats["data_size"] == 50
-        assert stats["reads"] > 0  # Some reads should have occurred
+        assert stats["reads"] > 0
 
     def test_singleton_pattern_thread_safety(self):
         """Test thread-safe singleton pattern."""
@@ -169,14 +159,11 @@ class TestAdvancedThreadSafetyPatterns:
             instance.increment()
             return instance
 
-        # Create multiple threads trying to get singleton
         with ThreadPoolExecutor(max_workers=10) as executor:
             futures = [executor.submit(get_singleton) for _ in range(50)]
             results = [future.result() for future in as_completed(futures)]
 
-        # All instances should be the same object
         assert len({id(inst) for inst in instances}) == 1
-        # The Counter should be exactly 50
         assert instances[0].counter == 50
 
     def test_resource_pool_pattern(self):
@@ -191,7 +178,6 @@ class TestAdvancedThreadSafetyPatterns:
                 self.condition = threading.Condition()
                 self._lock = threading.RLock()
 
-                # Pre-populate pool
                 for _ in range(pool_size):
                     self.available.append(self.create_resource())
 
@@ -222,7 +208,6 @@ class TestAdvancedThreadSafetyPatterns:
                         "total": len(self.available) + len(self.in_use),
                     }
 
-        # Create a simple resource (just a counter)
         resource_counter = [0]
 
         def create_resource():
@@ -235,23 +220,22 @@ class TestAdvancedThreadSafetyPatterns:
         def worker(worker_id):
             try:
                 resource = pool.get_resource(timeout=1.0)
-                time.sleep(0.1)  # Simulate work
+                time.sleep(0.1)
                 completed_tasks.append(f"worker_{worker_id}_used_{resource}")
                 pool.return_resource(resource)
             except TimeoutError:
                 completed_tasks.append(f"worker_{worker_id}_timeout")
 
-        # Start more workers than available resources
         with ThreadPoolExecutor(max_workers=8) as executor:
             futures = [executor.submit(worker, i) for i in range(8)]
             for future in as_completed(futures):
                 future.result()
 
         stats = pool.stats()
-        assert stats["total"] == 3  # Pool size maintained
-        assert stats["available"] == 3  # All resources returned
-        assert stats["in_use"] == 0  # No resources stuck
-        assert len(completed_tasks) == 8  # All workers completed
+        assert stats["total"] == 3
+        assert stats["available"] == 3
+        assert stats["in_use"] == 0
+        assert len(completed_tasks) == 8
 
     def test_cache_with_expiry_thread_safety(self):
         """Test thread-safe cache with expiry."""
@@ -269,7 +253,6 @@ class TestAdvancedThreadSafetyPatterns:
                         if time.time() - self.timestamps[key] < self.default_ttl:
                             return self.cache[key]
                         else:
-                            # Expired
                             del self.cache[key]
                             del self.timestamps[key]
                     return None
@@ -299,11 +282,9 @@ class TestAdvancedThreadSafetyPatterns:
         cache = ThreadSafeExpiryCache(default_ttl=0.1)
 
         def cache_worker(worker_id):
-            # Put some data
             for i in range(5):
                 cache.put(f"key_{worker_id}_{i}", f"value_{worker_id}_{i}")
 
-            # Try to get data immediately
             results = []
             for i in range(5):
                 value = cache.get(f"key_{worker_id}_{i}")
@@ -312,20 +293,16 @@ class TestAdvancedThreadSafetyPatterns:
 
             return results
 
-        # Run workers concurrently
         with ThreadPoolExecutor(max_workers=5) as executor:
             futures = [executor.submit(cache_worker, i) for i in range(5)]
             results = [future.result() for future in as_completed(futures)]
 
-        # Wait for expiry
         time.sleep(0.2)
 
-        # Cleanup expired entries
         expired_count = cache.cleanup()
 
-        # Most entries should have expired
         assert expired_count > 0
-        assert cache.size() < 25  # Should be less than total inserted
+        assert cache.size() < 25
 
     def test_event_bus_thread_safety(self):
         """Test thread-safe event bus pattern."""
@@ -354,11 +331,11 @@ class TestAdvancedThreadSafetyPatterns:
                 with self._lock:
                     self.event_count[event_type] = self.event_count.get(event_type, 0) + 1
                     if event_type in self.subscribers:
-                        for callback in self.subscribers[event_type][:]:  # Copy to avoid modification during iteration
+                        for callback in self.subscribers[event_type][:]:
                             try:
                                 callback(data)
                             except Exception:
-                                pass  # Ignore callback errors
+                                pass
 
             def get_stats(self):
                 with self._lock:
@@ -387,37 +364,32 @@ class TestAdvancedThreadSafetyPatterns:
         def subscriber(event_type):
             handler = event_handler(event_type)
             event_bus.subscribe(event_type, handler)
-            time.sleep(0.05)  # Let some events be published
+            time.sleep(0.05)
             return handler
 
-        # Start subscribers and publishers concurrently
         with ThreadPoolExecutor(max_workers=10) as executor:
-            # Start subscribers
             sub_futures = [
                 executor.submit(subscriber, "type_A"),
                 executor.submit(subscriber, "type_B"),
-                executor.submit(subscriber, "type_A"),  # Multiple subscribers the same type
+                executor.submit(subscriber, "type_A"),
             ]
 
-            # Start publishers
             pub_futures = [
                 executor.submit(publisher, "type_A", 10),
                 executor.submit(publisher, "type_B", 5),
-                executor.submit(publisher, "type_C", 3),  # No subscribers
+                executor.submit(publisher, "type_C", 3),
             ]
 
-            # Wait for completion
             for future in as_completed(sub_futures + pub_futures):
                 future.result()
 
         stats = event_bus.get_stats()
 
-        # Should have received events for subscribed types
         type_a_events = [e for e in received_events if e[0] == "type_A"]
         type_b_events = [e for e in received_events if e[0] == "type_B"]
 
-        assert len(type_a_events) > 0  # type_A had 2 subscribers
-        assert len(type_b_events) > 0  # type_B had 1 subscriber
+        assert len(type_a_events) > 0
+        assert len(type_b_events) > 0
         assert stats["events_published"]["type_A"] == 10
         assert stats["events_published"]["type_B"] == 5
         assert stats["events_published"]["type_C"] == 3
@@ -444,7 +416,6 @@ class TestAdvancedThreadSafetyPatterns:
 
             def cleanup(self):
                 with self._lock:
-                    # Manual cleanup of dead references
                     dead_refs = []
                     for name, weak_ref in self.registry.items():
                         if weak_ref() is None:
@@ -468,36 +439,30 @@ class TestAdvancedThreadSafetyPatterns:
         def create_and_register_objects(start, end):
             objects = []
             for i in range(start, end):
-                # Create a proper object that can have weak references
                 obj = type(f"TestObject_{i}", (), {"value": i})()
                 registry.register(obj, f"name_{i}")
                 objects.append(obj)
 
-            # Let some objects go out of scope gradually
             for i in range(len(objects)):
                 if i % 2 == 0:
-                    objects[i] = None  # Clear reference
+                    objects[i] = None
                 time.sleep(0.001)
 
             return len([obj for obj in objects if obj is not None])
 
-        # Create objects in multiple threads
         with ThreadPoolExecutor(max_workers=5) as executor:
             futures = [executor.submit(create_and_register_objects, i * 10, (i + 1) * 10) for i in range(5)]
 
             for future in as_completed(futures):
                 future.result()
 
-        # Force garbage collection
         gc.collect()
         time.sleep(0.1)
 
-        # Manual cleanup
         cleaned = registry.cleanup()
 
-        # Some cleanup should have occurred
         final_count = registry.get_count()
         cleanup_count = registry.get_cleanup_count()
 
-        assert final_count < 50  # Some objects should be cleaned up
-        assert cleanup_count >= 0  # Some automatic cleanup may have occurred
+        assert final_count < 50
+        assert cleanup_count >= 0

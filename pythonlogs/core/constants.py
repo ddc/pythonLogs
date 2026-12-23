@@ -2,20 +2,17 @@ import logging
 from enum import StrEnum
 from typing import Final
 
-# File and Directory Constants
 MB_TO_BYTES: Final = 1024 * 1024
 DEFAULT_FILE_MODE: Final = 0o755
 DEFAULT_BACKUP_COUNT: Final = 30
 
-# Date Format Constants
 DEFAULT_DATE_FORMAT: Final = "%Y-%m-%dT%H:%M:%S"
 DEFAULT_ROTATE_SUFFIX: Final = "%Y%m%d"
 
-# Encoding Constants
 DEFAULT_ENCODING: Final = "UTF-8"
 
-# Timezone Constants
 DEFAULT_TIMEZONE: Final = "UTC"
+OFFSET_CACHE_SECONDS: Final = 60
 
 
 class LogLevel(StrEnum):
@@ -31,7 +28,7 @@ class LogLevel(StrEnum):
 
 
 class RotateWhen(StrEnum):
-    """Rotation timing options for TimedRotatingLog"""
+    """Rotation timing options for TimedLogger"""
 
     MIDNIGHT = "midnight"
     MONDAY = "W0"
@@ -45,7 +42,6 @@ class RotateWhen(StrEnum):
     DAILY = "D"
 
 
-# Level mapping for performance optimization
 LEVEL_MAP: Final = {
     LogLevel.DEBUG.value.lower(): logging.DEBUG,
     LogLevel.WARNING.value.lower(): logging.WARNING,

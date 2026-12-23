@@ -7,11 +7,9 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-# Add parent directory to path for imports
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, project_root)  # For pythonlogs
+sys.path.insert(0, project_root)
 
-# Import test utilities
 from tests.core.test_log_utils import get_safe_timezone, requires_zoneinfo_utc
 
 
@@ -22,44 +20,36 @@ class TestZoneinfoFallbacks:
         """Test that zoneinfo is available (standard library since Python 3.9, required in 3.12+)."""
         from zoneinfo import ZoneInfo
 
-        # ZoneInfo is guaranteed to be available in Python 3.12+
         assert ZoneInfo is not None
         print("Native zoneinfo available")
 
     def test_timezone_error_handling(self):
         """Test proper error handling for timezone operations."""
-        from pythonlogs import BasicLog, LogLevel
+        from pythonlogs import BasicLogger, LogLevel
 
-        # With the new fallback system, invalid timezones should gracefully fall back
-        # to localtime instead of raising exceptions for better robustness
-        logger = BasicLog(
+        logger = BasicLogger(
             name="error_test",
             timezone="NonExistent/Timezone",
-            level=LogLevel.INFO,  # Should fall back to localtime
+            level=LogLevel.INFO,
         )
-        # Logger should be created successfully with fallback
         assert logger.name == "error_test"
         logger.info("Test message with fallback timezone")
 
     def test_timezone_offset_edge_cases(self):
         """Test timezone offset calculation for edge cases."""
-        from pythonlogs.core.log_utils import get_timezone_offset
+        from pythonlogs.core.log_utils import get_timezone_offset_at
 
-        # Test UTC (may fall back to localtime on systems without UTC data)
-        utc_offset = get_timezone_offset("UTC")
-        # UTC should return +0000, but may fall back to localtime on Windows
+        utc_offset = get_timezone_offset_at("UTC", 1705320000)
         assert isinstance(utc_offset, str)
         assert len(utc_offset) == 5
         assert utc_offset[0] in ["+", "-"]
 
-        # Test localtime (should work on any system)
-        local_offset = get_timezone_offset("localtime")
+        local_offset = get_timezone_offset_at("localtime", 1705320000)
         assert isinstance(local_offset, str)
         assert len(local_offset) == 5
         assert local_offset[0] in ["+", "-"]
 
-        # Test case insensitivity for localtime
-        local_offset_upper = get_timezone_offset("LOCALTIME")
+        local_offset_upper = get_timezone_offset_at("LOCALTIME", 1705320000)
         assert local_offset_upper == local_offset
 
     def test_stderr_timezone_fallback(self):
@@ -68,7 +58,6 @@ class TestZoneinfoFallbacks:
         from contextlib import redirect_stderr
         from pythonlogs.core.log_utils import write_stderr
 
-        # Mock environment variable
         with patch.dict(os.environ, {"LOG_TIMEZONE": "UTC"}):
             stderr_capture = io.StringIO()
             with redirect_stderr(stderr_capture):
@@ -83,14 +72,12 @@ class TestZoneinfoFallbacks:
         import time
         from pythonlogs.core.log_utils import get_timezone_function
 
-        # Test standard cases - UTC may fall back to localtime on systems without UTC data
         utc_func = get_timezone_function("UTC")
         assert utc_func in [time.gmtime, time.localtime]
 
         local_func = get_timezone_function("localtime")
         assert local_func is time.localtime
 
-        # Test case insensitivity - UTC may fall back to localtime
         utc_func_upper = get_timezone_function("utc")
         assert utc_func_upper in [time.gmtime, time.localtime]
 
@@ -99,11 +86,10 @@ class TestZoneinfoFallbacks:
 
     def test_logger_creation_with_fallback_timezone(self):
         """Test logger creation when timezone operations might fail."""
-        from pythonlogs import BasicLog, LogLevel
+        from pythonlogs import BasicLogger, LogLevel
 
-        # Use safe timezone that works on all platforms
         safe_tz = get_safe_timezone()
-        logger = BasicLog(name="fallback_test", timezone=safe_tz, level=LogLevel.INFO)
+        logger = BasicLogger(name="fallback_test", timezone=safe_tz, level=LogLevel.INFO)
 
         logger.info("Fallback test message")
         assert logger.name == "fallback_test"
@@ -114,15 +100,14 @@ class TestZoneinfoFallbacks:
     )
     def test_complex_timezone_scenarios(self):
         """Test complex timezone scenarios and edge cases."""
-        from pythonlogs import LogLevel, SizeRotatingLog
+        from pythonlogs import LogLevel, SizeLogger
 
         with tempfile.TemporaryDirectory() as temp_dir:
-            # Test with various timezone formats
             timezones = ["UTC", "localtime", "America/New_York", "Europe/London", "Asia/Tokyo"]
 
             for i, tz in enumerate(timezones):
                 try:
-                    logger = SizeRotatingLog(
+                    logger = SizeLogger(
                         name=f"complex_tz_test_{i}",
                         directory=temp_dir,
                         timezone=tz,
@@ -131,40 +116,32 @@ class TestZoneinfoFallbacks:
                     )
                     logger.info(f"Complex timezone test: {tz}")
                 except Exception as e:
-                    # Some timezones might not be available on all systems
                     pytest.skip(f"Timezone {tz} not available: {e}")
 
                 assert logger.name == f"complex_tz_test_{i}"
 
     def test_zoneinfo_caching_behavior(self):
         """Test that zoneinfo objects are properly cached."""
-        from pythonlogs.core.log_utils import get_timezone_function, get_timezone_offset
+        from pythonlogs.core.log_utils import get_timezone_function, get_timezone_offset_at
 
-        # Test function caching
         func1 = get_timezone_function("America/Chicago")
         func2 = get_timezone_function("America/Chicago")
-        assert func1 is func2  # Should be cached
+        assert func1 is func2
 
-        # Test offset caching
-        offset1 = get_timezone_offset("America/Chicago")
-        offset2 = get_timezone_offset("America/Chicago")
-        assert offset1 == offset2  # Should be cached
+        offset1 = get_timezone_offset_at("America/Chicago", 1705320000)
+        offset2 = get_timezone_offset_at("America/Chicago", 1705320000)
+        assert offset1 == offset2
 
     def test_environment_variable_timezone_handling(self):
         """Test timezone handling through environment variables."""
 
-        # Test with environment variable
         with patch.dict(os.environ, {"LOG_TIMEZONE": "Europe/Paris"}):
-            # Environment variable should be used for stderr
             from pythonlogs.core.log_utils import get_stderr_timezone
 
-            # Clear cache to test new environment
             get_stderr_timezone.cache_clear()
 
             tz = get_stderr_timezone()
-            # On Windows, timezone data might not be available, so allow None (fallback to localtime)
             if sys.platform == "win32":
-                # On Windows, accept None as a valid fallback
                 assert tz is None or tz is not None
             else:
                 assert tz is not None
@@ -172,77 +149,65 @@ class TestZoneinfoFallbacks:
     def test_concurrent_timezone_access(self):
         """Test timezone functionality under concurrent access."""
         import threading
-        from pythonlogs import BasicLog, LogLevel
+        from pythonlogs import BasicLogger, LogLevel
 
-        # Use safe timezone that works on all platforms
         safe_tz = get_safe_timezone()
         results = []
         errors = []
 
         def create_logger_worker(worker_id):
             try:
-                logger = BasicLog(name=f"concurrent_test_{worker_id}", timezone=safe_tz, level=LogLevel.INFO)
+                logger = BasicLogger(name=f"concurrent_test_{worker_id}", timezone=safe_tz, level=LogLevel.INFO)
                 logger.info(f"Concurrent test message {worker_id}")
                 results.append(worker_id)
             except Exception as e:
                 errors.append((worker_id, e))
 
-        # Create multiple threads
         threads = []
         for i in range(10):
             thread = threading.Thread(target=create_logger_worker, args=(i,))
             threads.append(thread)
             thread.start()
 
-        # Wait for all threads
         for thread in threads:
             thread.join()
 
-        # All should succeed
         assert len(errors) == 0, f"Errors occurred: {errors}"
         assert len(results) == 10
 
     @requires_zoneinfo_utc
     def test_memory_usage_with_timezone_caching(self):
         """Test that timezone caching doesn't cause memory leaks."""
-        from pythonlogs import BasicLog
+        from pythonlogs import BasicLogger
         from pythonlogs.core.factory import clear_logger_registry
 
-        # Create many loggers with same timezone (should use cache)
         for i in range(100):
-            logger = BasicLog(name=f"memory_test_{i}", timezone="UTC")
+            logger = BasicLogger(name=f"memory_test_{i}", timezone="UTC")
             logger.info(f"Memory test {i}")
 
-        # Clear registry to free memory
         clear_logger_registry()
-
-        # Should complete without memory issues - test passes if no exception is raised
 
     @requires_zoneinfo_utc
     def test_timezone_validation_edge_cases(self):
         """Test timezone validation for various edge cases."""
-        from pythonlogs.core.log_utils import get_timezone_offset
+        from pythonlogs.core.log_utils import get_timezone_offset_at
 
-        # Test case variations (timezone names are case-sensitive except for localtime)
         test_cases = [
             ("UTC", "+0000"),
-            ("localtime", None),  # Will vary by system
-            ("LOCALTIME", None),  # Will vary by system
+            ("localtime", None),
+            ("LOCALTIME", None),
         ]
 
         for tz_input, expected in test_cases:
-            result = get_timezone_offset(tz_input)
+            result = get_timezone_offset_at(tz_input, 1705320000)
             if expected is not None:
                 assert result == expected
             else:
-                # For localtime, just check format
                 assert isinstance(result, str)
                 assert len(result) == 5
                 assert result[0] in ["+", "-"]
 
-        # Test that invalid timezone names now fall back gracefully to localtime
-        result = get_timezone_offset("invalid_timezone")
-        # Should fall back to localtime format
+        result = get_timezone_offset_at("invalid_timezone", 1705320000)
         assert isinstance(result, str)
         assert len(result) == 5
         assert result[0] in ["+", "-"]

@@ -6,14 +6,13 @@ import pytest
 import sys
 import tempfile
 
-# Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pythonlogs import (
-    BasicLog,
+    BasicLogger,
     LogLevel,
     RotateWhen,
-    TimedRotatingLog,
+    TimedLogger,
 )
 from pythonlogs.core.factory import LoggerFactory, LoggerType, clear_logger_registry
 
@@ -30,43 +29,38 @@ class TestEnumUsage:
         logger = LoggerFactory.create_logger(
             LoggerType.BASIC,
             name="enum_test",
-            level=LogLevel.DEBUG,  # Using enum instead of string
+            level=LogLevel.DEBUG,
         )
         assert logger.name == "enum_test"
-        assert logger.level == 10  # DEBUG level
+        assert logger.level == 10
 
     def test_rotate_when_enum_usage(self):
         """Test RotateWhen enum usage."""
         temp_dir = tempfile.mkdtemp()
         try:
-            logger = TimedRotatingLog(
+            logger = TimedLogger(
                 name="rotate_test",
                 directory=temp_dir,
-                level=LogLevel.INFO,  # LogLevel enum
-                when=RotateWhen.MIDNIGHT,  # RotateWhen enum
+                level=LogLevel.INFO,
+                when=RotateWhen.MIDNIGHT,
             )
             assert logger.name == "rotate_test"
 
         finally:
-            # Ensure proper cleanup on Windows before directory removal
             clear_logger_registry()
-            # Small delay on Windows to ensure file handles are released
             if sys.platform == "win32":
                 import time
 
                 time.sleep(0.1)
-            # Manual cleanup
             import shutil
 
             shutil.rmtree(temp_dir, ignore_errors=True)
 
     def test_mixed_enum_and_string_usage(self):
         """Test mixed enum and string usage."""
-        logger = LoggerFactory.create_logger(
-            "basic", name="mixed_test", level=LogLevel.WARNING
-        )  # String logger type  # Enum level
+        logger = LoggerFactory.create_logger("basic", name="mixed_test", level=LogLevel.WARNING)
         assert logger.name == "mixed_test"
-        assert logger.level == 30  # WARNING level
+        assert logger.level == 30
 
     def test_all_log_level_enum_values(self):
         """Test all LogLevel enum values are accessible and work."""
@@ -79,7 +73,7 @@ class TestEnumUsage:
         ]
 
         for enum_level, expected_int in levels:
-            logger = BasicLog(name=f"test_{enum_level.value.lower()}", level=enum_level)
+            logger = BasicLogger(name=f"test_{enum_level.value.lower()}", level=enum_level)
             assert logger.level == expected_int
 
     def test_all_rotate_when_enum_values(self):
@@ -97,7 +91,6 @@ class TestEnumUsage:
             RotateWhen.SUNDAY,
         ]
 
-        # Just verify they're accessible and have expected values
         expected_values = ["midnight", "H", "D", "W0", "W1", "W2", "W3", "W4", "W5", "W6"]
         actual_values = [when.value for when in when_options]
         assert actual_values == expected_values
@@ -106,7 +99,6 @@ class TestEnumUsage:
         """Test that enums are properly converted to strings internally."""
         temp_dir = tempfile.mkdtemp()
         try:
-            # Create logger with enums
             logger = LoggerFactory.create_logger(
                 LoggerType.TIMED_ROTATING,
                 name="conversion_test",
@@ -115,19 +107,15 @@ class TestEnumUsage:
                 when=RotateWhen.DAILY,
             )
 
-            # Verify logger was created successfully
             assert logger.name == "conversion_test"
-            assert logger.level == 40  # ERROR level
+            assert logger.level == 40
 
         finally:
-            # Ensure proper cleanup on Windows before directory removal
             clear_logger_registry()
-            # Small delay on Windows to ensure file handles are released
             if sys.platform == "win32":
                 import time
 
                 time.sleep(0.1)
-            # Manual cleanup
             import shutil
 
             shutil.rmtree(temp_dir, ignore_errors=True)
@@ -136,26 +124,22 @@ class TestEnumUsage:
         """Test that string values still work alongside enums."""
         temp_dir = tempfile.mkdtemp()
         try:
-            # Mix of enums and strings
-            logger = TimedRotatingLog(
+            logger = TimedLogger(
                 name="compat_test",
                 directory=temp_dir,
-                level="INFO",  # String level
-                when=RotateWhen.MIDNIGHT,  # Enum when
+                level="INFO",
+                when=RotateWhen.MIDNIGHT,
             )
 
             assert logger.name == "compat_test"
-            assert logger.level == 20  # INFO level
+            assert logger.level == 20
 
         finally:
-            # Ensure proper cleanup on Windows before directory removal
             clear_logger_registry()
-            # Small delay on Windows to ensure file handles are released
             if sys.platform == "win32":
                 import time
 
                 time.sleep(0.1)
-            # Manual cleanup
             import shutil
 
             shutil.rmtree(temp_dir, ignore_errors=True)
