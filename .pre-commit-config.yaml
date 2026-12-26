@@ -1,5 +1,0 @@
-repos:
-  - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.12.2
-    hooks:
-      - id: uv-lock
