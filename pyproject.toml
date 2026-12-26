@@ -13,7 +13,7 @@ packages = ["pythonlogs"]
 
 [project]
 name = "pythonlogs"
-version = "8.0.0"
+version = "8.0.1"
 description = "High-performance Python logging library with file rotation and optimized caching for better performance"
 urls.Repository = "https://github.com/ddc/pythonlogs"
 urls.Homepage = "https://pypi.org/project/pythonlogs"
@@ -46,7 +46,7 @@ classifiers = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "python-dotenv>=1.2.4",
+    "python-dotenv>=1.2.5",
     "tzdata>=2026.6; sys_platform == 'win32'",
 ]
 
@@ -59,13 +59,15 @@ dev = [
 ]
 
 [tool.poe.tasks]
-linter.shell = "uv run ruff check --fix . && uv run ruff format ."
-snyk-export.shell = "uv export --no-hashes --no-annotate --all-extras --all-groups --format requirements-txt > requirements.txt && uvx pre-commit run --all-files || uvx pre-commit run --all-files"
-snyk.sequence = ["snyk-export", { shell = "uv pip install pip && snyk test --file=requirements.txt && snyk code test; uv pip uninstall pip" }]
+linter.sequence = [
+  { cmd = "uv run ruff check --fix ." },
+  { cmd = "uv run ruff format ." },
+]
+audit = "uv audit --preview-features audit-command"
 profile = "uv run python -m cProfile -o cprofile_unit.prof -m pytest --no-cov"
 test-unit = "uv run pytest"
 tests.sequence = ["linter", "test-unit"]
-updatedev.sequence = [{shell = "uv lock --upgrade && uv sync --all-extras --all-groups"}, "snyk-export"]
+updatedev.sequence = ["linter", { shell = "uv lock --upgrade && uv sync --all-extras --all-groups" }, "audit"]
 build.sequence = ["updatedev", "tests", {shell = "uv build --wheel"}]
 
 [tool.pytest.ini_options]
